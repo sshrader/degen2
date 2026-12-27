@@ -152,7 +152,7 @@
       window.speechSynthesis.speak(u);
     });
   }
-  function emit(onAir, digit) { try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: onAir, digit: digit } })); } catch (e) { /* fine */ } }
+  function emit(onAir, digit, mode) { try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: onAir, digit: digit, mode: mode } })); } catch (e) { /* fine */ } }
   function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
   async function broadcast(manual) {
     if (reading) return; reading = true;
@@ -299,9 +299,46 @@
     var intro = $('intro'), intr = $('intr');
     return !reading && !document.hidden && !(intro && !intro.hidden) && !(intr && !intr.hidden) && !(window.NJ_TERM && window.NJ_TERM.running());
   }
+  /* ---------- damaged tape recordings: real recorded voices (public/tapes), worn, cut and buried in static ---------- */
+  var TAPES = null, tapeBufs = {}, lastTape = -1;
+  function tapeIndex() { if (!TAPES) TAPES = fetch('/tapes/index.json').then(function (r) { return r.json(); }).catch(function () { TAPES = null; return []; }); return TAPES; }
+  async function tape(n, opts) {
+    opts = opts || {};
+    var list = await tapeIndex(); if (!list.length) return false;
+    var i = n != null && list[n] ? n : Math.floor(Math.random() * list.length);
+    if (n == null && i === lastTape) i = (i + 1) % list.length;
+    lastTape = i;
+    var tp = list[i], term = window.NJ_TERM, label = 'tape ' + String(i + 1).padStart(2, '0');
+    var line = term ? term.out('~ a damaged recording on 6.977, ' + label + ': "', 'amb') : null, head = line ? line.textContent : '';
+    reading = true; emit(true, 1, 'tape');
+    try { document.dispatchEvent(new CustomEvent('nj:tape', { detail: { n: i, sec: tp.sec, text: tp.text } })); } catch (e) { /* fine */ }
+    var dur = tp.sec * 1000, src = null;
+    try {
+      if (on && ctx) {
+        if (!tapeBufs[i]) { var ab = await (await fetch('/tapes/' + tp.file)).arrayBuffer(); tapeBufs[i] = await new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }); }
+        crackle(2);
+        src = ctx.createBufferSource(); src.buffer = tapeBufs[i]; src.playbackRate.value = 0.97 + Math.random() * 0.05;
+        var g = ctx.createGain(); g.gain.value = opts.background ? 0.75 : 0.95; src.connect(g); g.connect(master); src.start(ctx.currentTime + 0.05);
+        dur = tapeBufs[i].duration / src.playbackRate.value * 1000;
+      }
+      // the transcript types out over the length of the tape
+      var t0 = Date.now(), txt = tp.text;
+      while (Date.now() - t0 < dur) {
+        var k = Math.floor(txt.length * Math.min(1, (Date.now() - t0) / dur));
+        if (line) line.textContent = head + txt.slice(0, k);
+        await wait(90);
+      }
+      if (line) line.textContent = head + txt + (/—$/.test(txt) ? '"  [tape ends]' : '"');
+      if (on && ctx) crackle(1);
+    } catch (e) { if (line) line.textContent = head + tp.text + '"'; }
+    finally { emit(false, null); reading = false; }
+    return true;
+  }
+
   async function airOnce() {
-    var term = window.NJ_TERM, kind = pickA(['numbers', 'numbers', 'morse', 'morse', 'voice', 'phonetic', 'static']);
+    var term = window.NJ_TERM, kind = pickA(['tape', 'tape', 'tape', 'numbers', 'numbers', 'morse', 'morse', 'voice', 'phonetic', 'static']);
     if (kind === 'morse') { await morse(pickA(AIR_MORSE), { background: true }); return; }
+    if (kind === 'tape') { await tape(null, { background: true }); return; }
     reading = true; emit(true, -1);
     try {
       if (kind === 'numbers') {
@@ -349,11 +386,14 @@
   }
   window.addEventListener('load', function () { if (window.MF_LIVE) window.MF_LIVE.on(airFromData); });
 
+  // Two towers trading a call: a faint chirp, only with sound on and nothing else on air.
+  document.addEventListener('nj:chatter', function (e) { if (!on || !ctx || reading) return; var st = e.detail && e.detail.step; tone(35, 0.025, st ? 1500 : 1900); setTimeout(function () { if (on && !reading) tone(35, 0.02, st ? 1300 : 2100); }, 70); });
   window.NJ_RADIO = {
     background: function () { return AIR; }, airOnce: function () { return airOnce(); },
     enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
     broadcast: broadcast, groups: groups, word: word, morse: morse, busy: function () { return reading; },
     alarm: alarm, speak: speak, hush: hush, release: function (restore) { if (restore) { on = false; fade(0, 0.8); setBtn(); } },
+    tape: function (n) { return tape(n); }, tapes: tapeIndex,
     stream: function () { if (!ctx || !master) return null; if (!this._dest) { this._dest = ctx.createMediaStreamDestination(); master.connect(this._dest); } return this._dest.stream; },
     wave: function () { if (!analyser || !on) return null; analyser.getByteTimeDomainData(waveBuf); return waveBuf; }
   };

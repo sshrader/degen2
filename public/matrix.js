@@ -538,7 +538,7 @@
       out('receiver:', 'h');
       [['status', 'where the decode stands'], ['logs', 'the transmissions decoded so far'], ['listen', 'turn the station\u2019s sound on or off'], ['broadcast', 'hear tonight\u2019s broadcast now'], ['morse', 'hear the last morse message again'], ['solve <word>', 'the word hidden in tonight\u2019s broadcast'],
        ['whoami', 'your receiver number'], ['ca', 'the contract address'], ['price', 'price, market cap, curve'], ['scan', 'safety scan of the coin'],
-       ['antennas', 'the founder and the antenna array'], ['freq <wallet>', 'find your own frequency on the band'], ['tape on|off', 'live pages and static in this log'], ['launch', 'launch your own coin'], ['run', 'tune in again from the top']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
+       ['recording [n]', 'play one of the damaged tape recordings'], ['antennas', 'the founder and the antenna array'], ['freq <wallet>', 'find your own frequency on the band'], ['tape on|off', 'live pages and static in this log'], ['launch', 'launch your own coin'], ['run', 'tune in again from the top']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
       out('programs:', 'h');
       [['live', 'decode status'], ['snipe', 'catch signals'], ['mine', 'brute-force a page'], ['scores', 'receivers and badges']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
       out('also: about, freq, clear, ls. Esc skips the run or closes a program.', 'd');
@@ -550,6 +550,13 @@
       if (b && b.stage !== 'idle') NAMES.slice(1).forEach(function (n, i) { out('  ' + pad(n, 24) + (i + 1 <= b.level ? 'decoded' : i + 1 === b.level + 1 ? 'next, at ' + (b.next ? b.next.need : '') : 'sealed'), i + 1 <= b.level ? 'ok' : 'd'); });
     },
     logs: function () { if (window.MF_APPS) window.MF_APPS.open('logs'); },
+    recording: function (args) {
+      if (!window.NJ_RADIO) return;
+      if (window.NJ_RADIO.busy()) { out('the station is on air. try again in a moment.', 'w'); return; }
+      var n = args && args.trim() ? parseInt(args.trim(), 10) - 1 : null;
+      if (!window.NJ_RADIO.on()) out('sound is off: you get the transcript. press sound to hear the tape.', 'd');
+      window.NJ_RADIO.tape(n != null && !isNaN(n) ? n : null);
+    },
     antennas: function () {
       var a = D && D.array;
       if (!a) { out('the antenna array is switched off.', 'w'); return; }

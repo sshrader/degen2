@@ -159,9 +159,10 @@
     }
     function slot(i) { // where antenna i stands: alternating right and left of the founder, a second row behind the first
       var row = i < 10 ? 0 : 1, j = row ? i - 10 : i, k = Math.floor(j / 2), side = j % 2 ? -1 : 1;
-      return row ? { x: side * (2.6 + k * 3.2), z: ZF - 6, s: 1 } : { x: side * (4.2 + k * 3.4), z: ZF, s: 1.25 };
+      return row ? { x: side * (5.5 + k * 7), z: ZF - 10, s: 1.15 } : { x: side * (9 + k * 7), z: ZF - (k % 2) * 3 - (side < 0 ? 1.2 : 0), s: 1.3 };
     }
-    function mastHeight(a) { return a.founder ? 7.2 : 3.4 + Math.min(2.4, ((a.gain || 1) - 1) * 0.6); }
+    function hashOf(s) { var h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return (h % 1000) / 1000; }
+    function mastHeight(a) { return a.founder ? 7.2 : (3.4 + Math.min(2.4, ((a.gain || 1) - 1) * 0.6)) * (0.88 + hashOf(a.mint || '') * 0.3); }
     function makeMast(a, i, rising) {
       var p = a.founder ? { x: 0, z: ZF - 1.5, s: 1.3 } : slot(i), h = mastHeight(a);
       var g = new T.Group(); g.position.set(p.x, 0, p.z); g.scale.setScalar(p.s);
@@ -212,36 +213,67 @@
     function pulse(m, t) {
       var f = masts.filter(function (x) { return x.a.founder; })[0];
       m.flash = 1;
-      if (f) {
-        var A = topOf(m), B = topOf(f), mid = A.clone().lerp(B, 0.5); mid.y += 2.2 + Math.abs(A.x - B.x) * 0.12;
-        var curve = new T.QuadraticBezierCurve3(A, mid, B), pts = curve.getPoints(40);
-        var g = new T.BufferGeometry().setFromPoints(pts);
-        var mat = new T.LineBasicMaterial({ color: t && t.side === 'sell' ? '#7fe7ff' : '#ffe6bf', transparent: true, opacity: 0.95, fog: false, depthWrite: false });
-        var line = new T.Line(g, mat); line.frustumCulled = false; g.setDrawRange(0, 0); scene.add(line);
-        arcs.push({ line: line, g: g, mat: mat, age: 0, f: f });
-      }
+      if (f) arc(m, f, t && t.side === 'sell' ? '#7fe7ff' : '#ffe6bf', 0.95, 1.1);
       var sym = m.a.symbol ? '$' + m.a.symbol : m.a.id, v = t && t.sol ? +t.sol : 0.2;
       addBurst(t && t.side === 'sell' ? 'sell' : 'buy', { sol: v, wallet: m.a.mint, quiet: true });
       var last = S.bursts[S.bursts.length - 1];
       if (last && t && t.side !== 'sell') label(last, m.a.id + ' ' + sym + ' +' + amt(v) + ' SOL', false);
       wake();
     }
+    // A pulse along an arc from one mast to another. done() runs when it lands.
+    function arc(from, to, color, op, secs, done) {
+      var A = topOf(from), B = topOf(to), mid = A.clone().lerp(B, 0.5); mid.y += 2.2 * MS + Math.abs(A.x - B.x) * 0.12;
+      var g = new T.BufferGeometry().setFromPoints(new T.QuadraticBezierCurve3(A, mid, B).getPoints(40));
+      var mat = new T.LineBasicMaterial({ color: color, transparent: true, opacity: op, fog: false, depthWrite: false });
+      var line = new T.Line(g, mat); line.frustumCulled = false; g.setDrawRange(0, 0); scene.add(line);
+      arcs.push({ line: line, g: g, mat: mat, age: 0, f: to, op: op, secs: secs || 1.1, done: done });
+    }
+    // The towers talk: now and then one calls another in radio shorthand and the other answers.
+    var CHAT = [['QRV?', 'QRV'], ['QSL?', 'QSL'], ['QRZ?', 'R10'], ['6.977?', 'HOLD'], ['CQ CQ', '73'], ['QTH?', 'BUOY'], ['SYNC', 'SYNC'], ['PING', 'ACK'], ['GAIN?', '+3 DB'], ['TAPE?', 'NEG']];
+    function sayOn(m, code, secs) { m.say = code; m.sayT = t + (secs || 1.8); m.flash = Math.max(m.flash, 0.6); }
+    function chatter() {
+      if (masts.length < 2 || document.hidden) return;
+      var a = masts[Math.floor(Math.random() * masts.length)], others = masts.filter(function (x) { return x !== a; }), b = others[Math.floor(Math.random() * others.length)];
+      var pair = CHAT[Math.floor(Math.random() * CHAT.length)];
+      sayOn(a, pair[0]);
+      try { document.dispatchEvent(new CustomEvent('nj:chatter', { detail: { step: 0 } })); } catch (e) { /* fine */ }
+      arc(a, b, '#7fe7ff', 0.55, 0.9, function () {
+        setTimeout(function () {
+          if (masts.indexOf(a) < 0 || masts.indexOf(b) < 0) return;
+          sayOn(b, pair[1]);
+          try { document.dispatchEvent(new CustomEvent('nj:chatter', { detail: { step: 1 } })); } catch (e) { /* fine */ }
+          arc(b, a, '#7fe7ff', 0.45, 0.9); wake();
+        }, 500);
+      });
+      wake();
+    }
+    // A tape plays from one of the towers: an antenna if there are any, else the founder.
+    document.addEventListener('nj:tape', function (e) {
+      var pool = masts.filter(function (x) { return !x.a.founder; }); if (!pool.length) pool = masts;
+      var m = pool[Math.floor(Math.random() * pool.length)]; if (!m) return;
+      var d = e.detail || {};
+      m.speak = t + (d.sec || 5); m.say = '\u25B8 tape ' + String((d.n || 0) + 1).padStart(2, '0'); m.sayT = m.speak;
+      wake();
+    });
     function stepArray(dt) {
+      if (!S.chatAt) S.chatAt = t + 8 + Math.random() * 10;
+      if (t > S.chatAt) { S.chatAt = t + (calm ? 45 : 16) + Math.random() * 30; chatter(); }
       var tt = t;
       if (pulseQ.length && (!S.pulseAt || tt - S.pulseAt > 0.45)) { var q = pulseQ.shift(); S.pulseAt = tt; if (masts.indexOf(q.m) >= 0) pulse(q.m, q.t); }
       masts.forEach(function (m) {
         if (m.grow < 1) m.grow = Math.min(1, m.grow + dt / 2.4);
         m.g.position.x = m.x * MS; m.g.scale.set(m.s * MS, m.s * MS * growF(m), m.s * MS);
         m.flash = Math.max(0, m.flash - dt * 1.2);
+        if (m.speak && tt < m.speak && !calm) m.flash = Math.max(m.flash, Math.random() < 0.35 ? 0.9 : 0.2); // flickers while a tape plays
         var blink = calm ? 0.85 : (Math.sin(tt * (m.a.founder ? 2.1 : 3.9) + m.ph) > 0.2 ? 1 : 0.18);
         m.beacon.opacity = Math.min(1, blink + m.flash);
         m.beacon.size = (m.a.founder ? 0.9 : 0.65) * (1 + m.flash * 1.4);
         m.mat.opacity = (m.a.founder ? 0.8 : 0.55) + m.flash * 0.4;
       });
       arcs = arcs.filter(function (a) {
-        a.age += dt; var k = a.age / 1.1;
+        a.age += dt; var k = a.age / a.secs;
         if (k < 1) a.g.setDrawRange(0, Math.max(2, Math.round(41 * k)));
-        else { a.g.setDrawRange(0, 41); a.mat.opacity = Math.max(0, 0.95 - (k - 1) * 1.6); if (k - dt / 1.1 < 1) a.f.flash = 1; }
+        else { a.g.setDrawRange(0, 41); a.mat.opacity = Math.max(0, a.op - (k - 1) * 1.6); if (k - dt / a.secs < 1) { a.f.flash = 1; if (a.done) { var d = a.done; a.done = null; d(); } } }
         if (a.mat.opacity <= 0) { scene.remove(a.line); a.g.dispose(); a.mat.dispose(); return false; }
         return true;
       });
@@ -251,10 +283,11 @@
         var tp = topOf(m), q = project(tp.x, tp.y + 0.5 * MS, tp.z);
         m.tag.style.transform = 'translate(' + Math.round(q.x) + 'px,' + Math.round(q.y) + 'px) translate(-50%,-100%)';
         m.tag.style.opacity = m.grow < 1 ? m.grow.toFixed(2) : '';
-        var lit = m.flash > 0.3, txt = tagText(m, lit);
+        var lit = m.flash > 0.3, saying = m.say && t < m.sayT, txt = saying ? (m.a.founder ? 'founder' : m.a.id) + ' ' + m.say : tagText(m, lit);
         if (m.tag.textContent !== txt) m.tag.textContent = txt;
         m.tag.classList.toggle('lit', lit);
-        m.tag.hidden = MS < 1 && !m.a.founder && !lit;
+        m.tag.hidden = MS < 1 && !m.a.founder && !lit && !saying;
+        m.tag.classList.toggle('say', !!saying);
       });
     }
     function setMark(w) {
@@ -379,10 +412,10 @@
     var hud = { gain: document.getElementById('vgain'), pct: document.getElementById('vpct'), warn: document.getElementById('vwarn'), rate: document.getElementById('vrate') }, lastLabel = '';
     function hudText() {
       var now = Date.now(); S.buyTimes = S.buyTimes.filter(function (x) { return now - x < 60000; });
-      if (hud.pct) hud.pct.textContent = S.idle ? 'no carrier' : S.bcast ? (S.mode === 'morse' ? 'MORSE' : 'BROADCAST') : 'pad ' + S.cipher.toFixed(1) + '% decoded';
+      if (hud.pct) hud.pct.textContent = S.idle ? 'no carrier' : S.bcast ? (S.mode === 'morse' ? 'MORSE' : S.mode === 'tape' ? 'RECORDING' : 'BROADCAST') : 'pad ' + S.cipher.toFixed(1) + '% decoded';
       if (hud.rate) hud.rate.textContent = S.buyTimes.length + ' on air / min';
       if (hud.gain) { hud.gain.hidden = !S.antennas; hud.gain.textContent = 'array +' + (S.gain || 0).toFixed(1) + ' dB  ' + S.antennas + (S.antennas === 1 ? ' antenna' : ' antennas'); }
-      if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? (S.mode === 'morse' ? 'NIGHTJAR is keying' : 'NIGHTJAR is reading') : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
+      if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? (S.mode === 'morse' ? 'NIGHTJAR is keying' : S.mode === 'tape' ? 'a damaged recording' : 'NIGHTJAR is reading') : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
       var lab = 'Receiver view of the band around 6.977 megahertz. Pad ' + Math.round(S.cipher) + ' percent decoded. ' + S.buyTimes.length + ' signals in the last minute.';
       if (lab !== lastLabel) { cvs.setAttribute('aria-label', lab); lastLabel = lab; }
     }
@@ -451,6 +484,6 @@
     if (calm) settle(1); else wake();
     try { var saved = JSON.parse(localStorage.getItem('nj:mywallet') || 'null'); if (saved) setMark(saved); } catch (e) { /* none */ }
     arrayHook = syncArray; if (arrayData !== null) syncArray(arrayData);
-    window.NJ_VIEW = { masts: function () { return masts.map(function (m) { return { id: m.a.id || 'founder', symbol: m.a.symbol, grow: m.grow }; }); }, pulse: function (i, side) { var m = masts.filter(function (x) { return !x.a.founder; })[i || 0]; if (m) pulse(m, { side: side || 'buy', sol: 0.8 }); }, mark: setMark, state: function () { return S; }, step: function (n) { for (var i = 0; i < n; i++) step(1 / 30); renderer.render(scene, cam); drawLabels(performance.now()); hudText(); } };
+    window.NJ_VIEW = { chat: function () { chatter(); }, masts: function () { return masts.map(function (m) { return { id: m.a.id || 'founder', symbol: m.a.symbol, grow: m.grow }; }); }, pulse: function (i, side) { var m = masts.filter(function (x) { return !x.a.founder; })[i || 0]; if (m) pulse(m, { side: side || 'buy', sol: 0.8 }); }, mark: setMark, state: function () { return S; }, step: function (n) { for (var i = 0; i < n; i++) step(1 / 30); renderer.render(scene, cam); drawLabels(performance.now()); hudText(); } };
   }
 })();

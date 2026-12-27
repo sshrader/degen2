@@ -542,3 +542,4 @@ summary { cursor: pointer; color: var(--ph); }
 @media (max-width: 860px) { .anttbl th:nth-child(3), .anttbl td:nth-child(3), .anttbl th:nth-child(6), .anttbl td:nth-child(6) { display: none; } }
 .ants a.launchbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }
 .ants a.launchbtn:hover, .ants a.launchbtn:focus-visible { background: var(--ph); color: var(--tube); }
+.vmasts span.say { color: var(--amber); text-shadow: 0 0 8px rgba(127, 231, 255,.7); }
