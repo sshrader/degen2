@@ -51,6 +51,14 @@
     }).catch(function () {}).then(function () { L.timer = setTimeout(poll, L.fast > 0 ? 5000 : 12000); });
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  // The signal stream: the server pings here the moment the admin sends Morse, an interruption or Broadcast now,
+  // and the page fetches /api/live straight away instead of waiting for its next poll.
+  if (window.EventSource) {
+    try {
+      var es = new EventSource('/api/stream');
+      es.addEventListener('signal', function () { poll(); });
+    } catch (e) { /* polling still works */ }
+  }
   window.MF_LIVE = {
     data: function () { return L.data; },
     on: function (f) { L.subs.push(f); if (L.data) f(L.data); return function () { L.subs = L.subs.filter(function (x) { return x !== f; }); }; },

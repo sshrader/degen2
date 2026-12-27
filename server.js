@@ -227,7 +227,26 @@ async function liveSnap() {
   LAST_SNAP = snap;
   return { snap, b };
 }
-// ---- Morse: a message the admin keys out through NIGHTJAR. Every open receiver plays it once, within a poll or two. ----
+// ---- Signal stream: open receivers keep one Server-Sent Events connection, so a Morse message, an interruption or
+// Broadcast now reaches them at once instead of at their next poll. Only "check now" pings go down it; the content
+// itself still comes from /api/live. Polling carries on as the fallback if the stream drops. ----
+const streams = new Set(), streamIps = new Map();
+function signalStream(req, res) {
+  const ip = clientIp(req), n = streamIps.get(ip) || 0;
+  if (n >= 8 || streams.size >= 5000) return send(res, 429, { error: 'Too many open streams.' });
+  streamIps.set(ip, n + 1);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.write('retry: 5000\n\n');
+  streams.add(res);
+  const beat = setInterval(() => { try { res.write(': beat\n\n'); } catch (e) { /* closed */ } }, 25000);
+  req.on('close', () => { clearInterval(beat); streams.delete(res); const m = (streamIps.get(ip) || 1) - 1; if (m > 0) streamIps.set(ip, m); else streamIps.delete(ip); });
+}
+function signal(kind) {
+  const line = 'event: signal\ndata: ' + JSON.stringify({ kind, at: Date.now() }) + '\n\n';
+  for (const r of streams) { try { r.write(line); } catch (e) { streams.delete(r); } }
+}
+
+// ---- Morse: a message the admin keys out through NIGHTJAR. Every open receiver plays it once, at once. ----
 // Letters, digits, spaces and the usual Morse punctuation only, up to 120 characters. Kept per network in DATA_DIR.
 const MORSE_OK = /^[A-Z0-9 .,?'!\/()&:;=+\-_"$@]{1,120}$/;
 const morseFile = (c) => path.join(DATA_DIR, 'morse-' + c.cluster + '.json');
@@ -243,6 +262,7 @@ async function adminMorse(req, res) {
   const m = { id, text, at: Date.now() };
   fs.writeFileSync(morseFile(c), JSON.stringify(m));
   console.log('Morse #' + id + ' keyed: ' + text);
+  signal('morse');
   send(res, 200, Object.assign({ ok: true }, m));
 }
 // ---- Interruptions: the station cuts in with a test pattern, a tone and a spoken crawl. The admin can send one;
@@ -260,6 +280,7 @@ async function adminInterrupt(req, res) {
   const m = { id, text, at: Date.now() };
   fs.writeFileSync(interruptFile(c), JSON.stringify(m));
   console.log('Interruption #' + id + ': ' + text);
+  signal('interrupt');
   send(res, 200, Object.assign({ ok: true }, m));
 }
 // ---- Broadcast now: the admin makes every open receiver play the broadcast at once (played once per id, for 10 minutes). ----
@@ -270,6 +291,7 @@ function adminBcast(req, res) {
   const c = cfg(), prev = loadBcast(c), m = { id: (prev && prev.id ? prev.id : 0) + 1, at: Date.now() };
   fs.writeFileSync(bcastFile(c), JSON.stringify(m));
   console.log('Broadcast now #' + m.id);
+  signal('broadcast');
   send(res, 200, Object.assign({ ok: true }, m));
 }
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
@@ -743,6 +765,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     if (p === '/api/state') return publicState(res);
     if (p === '/api/launch/recent') return publicRecent(req, res);
+    if (p === '/api/stream') return signalStream(req, res);
     if (p === '/api/live') return await liveApi(req, res);
     if (p === '/api/logs') return await logsApi(req, res);
     if (p === '/og.png') return siteImage(req, res);

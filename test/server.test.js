@@ -188,15 +188,25 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('admin does not list visitor coins', !(await post('/api/admin/state', {})).json.rows.some((r) => r.mint === pmint));
   check('the launch page is served', (await fetch(base + '/launch')).status === 200);
 
+  // The signal stream pings open receivers the moment the admin sends something.
+  const ac = new AbortController(), sr = await fetch(base + '/api/stream', { signal: ac.signal });
+  check('the signal stream is an event stream', sr.status === 200 && /text\/event-stream/.test(sr.headers.get('content-type')));
+  const reader = sr.body.getReader(), got = (async () => { let txt = ''; for (let i = 0; i < 10; i++) { const { value, done } = await reader.read(); if (done) break; txt += new TextDecoder().decode(value); if (txt.includes('event: signal')) return txt; } return txt; })();
+  await post('/api/admin/morse', { text: 'PING' });
+  const streamed = await Promise.race([got, new Promise((ok) => setTimeout(() => ok('timeout'), 3000))]);
+  check('a Morse message pings the stream at once', streamed.includes('event: signal') && streamed.includes('"kind":"morse"'), streamed);
+  ac.abort();
+  await post('/api/admin/morse', { text: '' });
+
   // Morse: the admin keys a message; every receiver gets it in /api/live; bad characters are refused; it can be cleared.
   check('morse needs the admin token', (await post('/api/admin/morse', { text: 'HELLO' }, { admin: false })).status === 401);
   check('morse refuses characters it cannot key', (await post('/api/admin/morse', { text: 'hi <b>' })).status === 400);
   check('morse refuses long messages', (await post('/api/admin/morse', { text: 'A'.repeat(121) })).status === 400);
   const m1 = await post('/api/admin/morse', { text: '  the ledger   is open  ' });
-  check('morse is saved upper case and tidied', m1.status === 200 && m1.json.text === 'THE LEDGER IS OPEN' && m1.json.id === 1, JSON.stringify(m1.json));
+  check('morse is saved upper case and tidied', m1.status === 200 && m1.json.text === 'THE LEDGER IS OPEN', JSON.stringify(m1.json));
   const mlv = await (await fetch(base + '/api/live')).json();
-  check('every receiver gets the message in /api/live', mlv.morse && mlv.morse.text === 'THE LEDGER IS OPEN' && mlv.morse.id === 1);
-  check('a new message gets a new id', (await post('/api/admin/morse', { text: 'SEE YOU AT 03:00' })).json.id === 2);
+  check('every receiver gets the message in /api/live', mlv.morse && mlv.morse.text === 'THE LEDGER IS OPEN' && mlv.morse.id === m1.json.id);
+  check('a new message gets a new id', (await post('/api/admin/morse', { text: 'SEE YOU AT 03:00' })).json.id === m1.json.id + 1);
   check('admin state shows what is on air', (await post('/api/admin/state', {})).json.morse.text === 'SEE YOU AT 03:00');
   check('morse can be cleared', (await post('/api/admin/morse', { text: '' })).json.cleared === true && (await (await fetch(base + '/api/live')).json()).morse === null);
 

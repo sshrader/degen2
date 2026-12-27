@@ -108,15 +108,15 @@
     var t = mClean($('mtext').value); if (!t || mPlaying) return;
     var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     mCtx = mCtx || new AC(); if (mCtx.state === 'suspended') mCtx.resume();
-    var DOT = 0.086, at = mCtx.currentTime + 0.1;
+    var DOT = 0.060, GAP = 1.1, at = mCtx.currentTime + 0.1;
     t.split('').forEach(function (ch) {
-      if (ch === ' ') { at += DOT * 7 * 1.6; return; }
+      if (ch === ' ') { at += DOT * 7 * GAP; return; }
       (MORSE[ch] || '').split('').forEach(function (s) {
         var len = s === '.' ? DOT : DOT * 3, o = mCtx.createOscillator(), g = mCtx.createGain();
         o.frequency.value = 700; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.2, at + 0.006); g.gain.setValueAtTime(0.2, at + len - 0.006); g.gain.linearRampToValueAtTime(0, at + len);
         o.connect(g); g.connect(mCtx.destination); o.start(at); o.stop(at + len + 0.02); at += len + DOT;
       });
-      at += DOT * 3 * 1.6 - DOT;
+      at += DOT * 3 * GAP - DOT;
     });
     mPlaying = true; $('mhear').textContent = 'Playing…';
     setTimeout(function () { mPlaying = false; $('mhear').textContent = 'Hear it first'; }, (at - mCtx.currentTime) * 1000);

@@ -221,7 +221,7 @@
   var MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
     0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.',
     '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--', '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...', ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-', '"': '.-..-.', '$': '...-..-', '@': '.--.-.' };
-  var DOT = 86; // about 14 words per minute; gaps between letters and words are stretched so it is easier to follow
+  var DOT = 60, GAP = 1.1; // about 20 words per minute; gaps between letters and words a little wider so it is easier to follow
   function tone(ms) {
     if (!ctx) return;
     var t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
@@ -245,10 +245,10 @@
       if (codeLine) codeLine.textContent = codeSoFar; if (textLine) textLine.textContent = textSoFar + '\u2588';
       if (codeLine) codeLine.parentNode.scrollTop = codeLine.parentNode.scrollHeight;
     }
-    await wait(500);
+    await wait(200);
     for (var i = 0; i < text.length; i++) {
       var ch = text[i];
-      if (ch === ' ') { codeSoFar += ' / '; textSoFar += ' '; show(); await wait(DOT * 7 * 1.6); continue; }
+      if (ch === ' ') { codeSoFar += ' / '; textSoFar += ' '; show(); await wait(DOT * 7 * GAP); continue; }
       var code = MORSE[ch]; if (!code) continue;
       for (var k = 0; k < code.length; k++) {
         var len = code[k] === '.' ? DOT : DOT * 3;
@@ -257,7 +257,7 @@
         await wait(len); emitKey(false); await wait(DOT);
       }
       codeSoFar += ' '; textSoFar += ch; show();
-      await wait(DOT * 3 * 1.6);
+      await wait(DOT * 3 * GAP);
     }
     if (textLine) textLine.textContent = textSoFar;
     if (term) term.out(opts.local ? 'end of practice.' : 'end of message. type morse to hear it again.', 'd');
