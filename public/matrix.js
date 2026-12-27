@@ -417,8 +417,8 @@
     if (!skipped && window.MF_APPS) window.MF_APPS.badge('breach');
     running = false;
     if (D) apply(D);
-    if (window.MF_APPS && window.MF_APPS.isOpen()) out('type ca for the contract address, or logs for the transmissions.', 'h');
-    else grant();
+    // No end screen: straight back to the receiver, with a pointer to the contract address and the transmissions.
+    out(coin ? (coin.symbol ? '$' + coin.symbol + '  ' : '') + 'CA ' + coin.mint + '   type ca to copy it, logs for the transmissions.' : 'type logs for the transmissions.', 'h');
   }
 
   function grant() {
