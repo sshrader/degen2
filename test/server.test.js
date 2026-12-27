@@ -207,6 +207,20 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   delete process.env.ADMIN_OPEN;
   check('without ADMIN_OPEN a wrong password is refused again', (await post('/api/admin/state', {}, { admin: 'anything' })).status === 401);
 
+  // Interruptions from the admin, and the feature switches every receiver reads.
+  check('an interruption needs the admin token', (await post('/api/admin/interrupt', { text: 'HI' }, { admin: false })).status === 401);
+  check('an interruption refuses markup', (await post('/api/admin/interrupt', { text: 'hi <script>' })).status === 400);
+  const i1 = await post('/api/admin/interrupt', { text: 'the buoy   has moved' });
+  check('an interruption is saved upper case', i1.status === 200 && i1.json.text === 'THE BUOY HAS MOVED' && i1.json.id === 1);
+  const il = await (await fetch(base + '/api/live')).json();
+  check('every receiver gets the interruption and the switches', il.interrupt && il.interrupt.id === 1 && il.features && il.features.clips === true && il.features.autoInterrupts === true);
+  process.env.INTERRUPTS = 'off'; process.env.AUTO_INTERRUPTS = 'off'; process.env.CLIPS = 'off';
+  const il2 = await (await fetch(base + '/api/live')).json();
+  check('switches turn features off', il2.interrupt === null && il2.features.interrupts === false && il2.features.autoInterrupts === false && il2.features.clips === false);
+  delete process.env.INTERRUPTS; delete process.env.AUTO_INTERRUPTS; delete process.env.CLIPS;
+  check('an interruption can be cleared', (await post('/api/admin/interrupt', { text: '' })).json.cleared === true);
+  check('serves /interrupt.js and /clip.js', (await fetch(base + '/interrupt.js')).status === 200 && (await fetch(base + '/clip.js')).status === 200);
+
   // Leaderboard.
   const sc = async (body) => post('/api/scores', body, { admin: false });
   check('a good score is posted', (await sc({ game: 'snipe', name: 'neo', score: 1200 })).json.rank === 1);

@@ -483,3 +483,30 @@ summary { cursor: pointer; color: var(--ph); }
 .vtag.you { color: #7fe7ff; border-color: #7fe7ff; text-shadow: 0 0 8px rgba(127, 231, 255,.6); }
 .log .mc { color: var(--ph); letter-spacing: 1px; word-break: break-word; }
 .mprev { margin: 4px 0 12px; min-height: 1.6em; padding: 10px 12px; border: 1px solid var(--ph-faint); color: var(--ph-hot); font: 22px/1.3 var(--disp); white-space: pre-wrap; word-break: break-word; letter-spacing: 2px; }
+
+/* ---------- station interruptions ---------- */
+.intr { position: fixed; inset: 0; z-index: 20; background: #05060c; display: grid; grid-template-rows: auto 1fr auto auto; }
+.intr canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.intr::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.3) 2px 3px); }
+.intr-top { position: relative; z-index: 1; margin: 18px auto 0; padding: 8px 18px; background: rgba(5, 6, 12,.88); border: 2px solid var(--ph-hot); text-align: center; }
+.intr-head { margin: 0; font: clamp(26px, 4vw, 44px)/1 var(--disp); color: var(--ph-hot); letter-spacing: 3px; animation: blink 1s steps(1) infinite; }
+.intr-sub { margin: 4px 0 0; font: 18px/1 var(--disp); color: var(--ph); }
+.intr-crawl { position: relative; z-index: 1; grid-row: 3; overflow: hidden; background: #05060c; border-top: 3px solid var(--ph); border-bottom: 3px solid var(--ph); padding: 14px 0; white-space: nowrap; }
+.intr-crawl span { display: inline-block; padding-left: 100%; font: clamp(28px, 3.6vw, 44px)/1 var(--disp); color: var(--ph-hot); text-shadow: var(--glow); animation: crawl 14s linear infinite; }
+@keyframes crawl { to { transform: translateX(-100%); } }
+.intr-acts { position: relative; z-index: 1; grid-row: 4; display: flex; gap: 10px; justify-content: center; padding: 14px; background: #05060c; }
+.intr.in { animation: intrIn .35s steps(3); }
+.intr.out { animation: intrOut .4s ease-in forwards; }
+@keyframes intrIn { 0% { clip-path: inset(49% 0 49% 0); filter: brightness(3); } 100% { clip-path: inset(0 0 0 0); filter: none; } }
+@keyframes intrOut { to { clip-path: inset(50% 0 50% 0); filter: brightness(2.5); } }
+@media (prefers-reduced-motion: reduce) {
+  .intr-head { animation: none; }
+  .intr-crawl { white-space: normal; padding: 14px 18px; }
+  .intr-crawl span { animation: none; padding-left: 0; }
+  .intr.in, .intr.out { animation: none; }
+}
+.presets { flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+
+/* ---------- clips ---------- */
+.dock button.rec { color: #fff; background: #7a1f1f; border-color: var(--red); text-shadow: none; }
+.clipvid { display: block; width: 100%; max-width: 900px; max-height: 58vh; background: #000; border: 1px solid var(--ph-faint); margin-bottom: 14px; }

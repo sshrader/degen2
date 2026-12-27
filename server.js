@@ -245,9 +245,29 @@ async function adminMorse(req, res) {
   console.log('Morse #' + id + ' keyed: ' + text);
   send(res, 200, Object.assign({ ok: true }, m));
 }
+// ---- Interruptions: the station cuts in with a test pattern, a tone and a spoken crawl. The admin can send one;
+// the page also makes its own on big moments (unless AUTO_INTERRUPTS=off). Same rules as Morse: played once per id. ----
+const INTERRUPT_OK = /^[\x20-\x7E]{1,200}$/;
+const interruptFile = (c) => path.join(DATA_DIR, 'interrupt-' + c.cluster + '.json');
+function loadInterrupt(c) { try { const m = JSON.parse(fs.readFileSync(interruptFile(c), 'utf8')); return m && m.text ? m : null; } catch (e) { return null; } }
+async function adminInterrupt(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 4096); if (!body) return;
+  const c = cfg(), text = String(body.text || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const prev = loadInterrupt(c), id = (prev && prev.id ? prev.id : 0) + 1;
+  if (!text) { try { fs.unlinkSync(interruptFile(c)); } catch (e) { /* nothing to clear */ } return send(res, 200, { ok: true, cleared: true }); }
+  if (!INTERRUPT_OK.test(text) || /[<>]/.test(text)) return send(res, 400, { error: 'Plain text only (no < or >), up to 200 characters.' });
+  const m = { id, text, at: Date.now() };
+  fs.writeFileSync(interruptFile(c), JSON.stringify(m));
+  console.log('Interruption #' + id + ': ' + text);
+  send(res, 200, Object.assign({ ok: true }, m));
+}
+// Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
+const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
+const features = () => ({ autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
-  try { send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: loadMorse(cfg()) })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -319,7 +339,7 @@ function adminState(req, res) {
   send(res, 200, {
     cluster: c.cluster, maxBuy: c.maxBuy, program: chain.PROGRAMS[c.cluster], platformId: platformFor(c), ownPlatform: !!c.platformId,
     pump: c.pump, devnetProxy: c.cluster === 'devnet' && !!devnetRpc(), tokenCa: c.tokenCa || null, rows: sessions.concat(rows),
-    morse: loadMorse(c),
+    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(),
   });
 }
 
@@ -645,6 +665,8 @@ const STATIC = {
   '/degen.js': ['degen.js', 'application/javascript; charset=utf-8'],
   '/receiver.js': ['receiver.js', 'application/javascript; charset=utf-8'],
   '/radio.js': ['radio.js', 'application/javascript; charset=utf-8'],
+  '/interrupt.js': ['interrupt.js', 'application/javascript; charset=utf-8'],
+  '/clip.js': ['clip.js', 'application/javascript; charset=utf-8'],
   '/miner-worker.js': ['miner-worker.js', 'application/javascript; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/fonts/vt323.woff2': ['fonts/vt323.woff2', 'font/woff2'],
@@ -687,6 +709,7 @@ const ROUTES = {
   'POST /api/admin/attach': adminAttach,
   'POST /api/admin/remove': adminRemove,
   'POST /api/admin/morse': adminMorse,
+  'POST /api/admin/interrupt': adminInterrupt,
 };
 const server = http.createServer(async (req, res) => {
   try {

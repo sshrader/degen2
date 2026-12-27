@@ -64,6 +64,7 @@
     if ($('afterhint')) $('afterhint').textContent = main ? 'Opens a new tab when the coin is live' : 'Mainnet only: GMGN and Padre do not list devnet coins';
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
+    iNow(st.interrupt); if ($('iauto') && st.features) $('iauto').textContent = st.features.interrupts === false ? 'off (INTERRUPTS=off)' : st.features.autoInterrupts ? 'on' : 'off';
     $('platid').textContent = st.ownPlatform ? st.platformId : 'not set, using Raydium\'s platform';
     drawVenue();
     var launched = st.rows.filter(function (r) { return r.state === 'launched'; });
@@ -135,6 +136,23 @@
     post('/api/admin/morse', { text: '' }).then(function (r) { if (r.ok) { say('mmsg', 'Cleared. Nothing new will play.', 'ok'); mNow(null); } else say('mmsg', r.json.error || 'Failed.', 'err'); });
   });
   mDraw();
+
+  /* ---------- interruptions ---------- */
+  function iNow(m) { if ($('inow')) $('inow').textContent = m && m.text ? 'Last interruption: ' + m.text + '  (sent ' + new Date(m.at).toLocaleString() + ')' : 'Last interruption: none.'; }
+  function iDraw() { if ($('itext')) { $('icount').textContent = $('itext').value.trim().length + ' / 200'; $('isend').disabled = !$('itext').value.trim(); } }
+  on('itext', 'input', iDraw);
+  if ($('ipresets')) $('ipresets').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.dataset.t) { $('itext').value = b.dataset.t; iDraw(); } });
+  on('isend', 'click', function () {
+    var t = $('itext').value.trim(); if (!t) return;
+    $('isend').disabled = true; say('imsg', 'Interrupting…');
+    post('/api/admin/interrupt', { text: t }).then(function (r) {
+      $('isend').disabled = false;
+      if (r.ok) { say('imsg', 'Sent. Open receivers cut in within a few seconds.', 'ok'); iNow(r.json); }
+      else say('imsg', r.json.error || 'Failed (' + r.status + ').', 'err');
+    });
+  });
+  on('iclear', 'click', function () { post('/api/admin/interrupt', { text: '' }).then(function (r) { if (r.ok) { say('imsg', 'Cleared.', 'ok'); iNow(null); } else say('imsg', r.json.error || 'Failed.', 'err'); }); });
+  iDraw();
 
   /* ---------- recent launches (public page) ---------- */
   function recent() {

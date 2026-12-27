@@ -42,6 +42,7 @@
     <button type="button" data-app="live" id="livebtn" title="The decode, from the coin's real numbers">decode status</button>
     <button type="button" data-app="logs" id="logsbtn" title="What the array has decoded so far">transmissions</button>
     <button type="button" id="replay" title="Hear tonight's broadcast now">replay broadcast</button>
+    <button type="button" id="clipbtn" hidden title="Record ten seconds of the band to post">record a clip</button>
     <button type="button" data-app="snipe" title="Catch the loud signals before they fade">catch signals</button>
     <button type="button" data-app="mine" title="Real SHA-256 proof-of-work in your browser">brute-force a page</button>
     <button type="button" data-app="scores" title="Leaderboards and badges">receivers</button>
@@ -135,11 +136,19 @@
   </div>
   <button type="button" class="wake" id="wake" aria-label="Turn the receiver back on"><i></i><span id="wakemsg"></span></button>
 </div>
+<div class="intr" id="intr" hidden role="alertdialog" aria-labelledby="intrhead" aria-describedby="intrtext">
+  <canvas id="intrcv" aria-hidden="true"></canvas>
+  <div class="intr-top"><p class="intr-head" id="intrhead">STATION INTERRUPTION</p><p class="intr-sub" id="intrsub">6.977 MHz</p></div>
+  <div class="intr-crawl"><span id="intrtext"></span></div>
+  <div class="intr-acts"><button type="button" class="ghost" id="intrsnd" hidden>Turn sound on</button><button type="button" id="intrclose">Back to the band</button></div>
+</div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="/matrix.js"></script>
 <script src="/programs.js"></script>
 <script src="/degen.js"></script>
 <script src="/radio.js"></script>
+<script src="/interrupt.js"></script>
+<script src="/clip.js"></script>
 <script>window.MF_THREE = '%THREE%';</script>
 <script src="/receiver.js" defer></script>
 </body>

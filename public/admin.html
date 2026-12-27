@@ -64,6 +64,22 @@
       </section>
 
       <section class="panel">
+        <h2>Interrupt the station</h2>
+        <p class="d">Every open receiver cuts to NIGHTJAR's test pattern within a few seconds: an alert tone, your message crawling along the bottom, and the flat voice reading it for anyone with sound on. Visitors who arrive within 15 minutes see it too. Up to 200 characters, plain text.</p>
+        <label class="wide">Message<textarea id="itext" maxlength="200" rows="2" placeholder="THE BUOY HAS MOVED. RECEIVERS, CHECK YOUR POSITION."></textarea></label>
+        <p class="d"><span id="icount">0 / 200</span></p>
+        <div class="row presets" id="ipresets">
+          <button type="button" class="ghost sm" data-t="THE BUOY HAS MOVED. RECEIVERS, CHECK YOUR POSITION.">The buoy has moved</button>
+          <button type="button" class="ghost sm" data-t="A SECOND CARRIER HAS BEEN HEARD ON 6.978. IT IS NOT NIGHTJAR.">Second carrier</button>
+          <button type="button" class="ghost sm" data-t="NIGHTJAR WILL READ EARLY TONIGHT. ALL RECEIVERS, STAY TUNED.">Reading early</button>
+          <button type="button" class="ghost sm" data-t="THE ARRAY IS GROWING. EVERY NEW RECEIVER BRINGS THE NEXT PAGE CLOSER.">The array is growing</button>
+        </div>
+        <div class="row"><button type="button" id="isend">Interrupt</button><button type="button" class="ghost warn" id="iclear">Clear interruption</button><span class="msg" id="imsg" role="status"></span></div>
+        <p class="d" id="inow">Last interruption: –</p>
+        <p class="d">Automatic interruptions (a page decoding, graduation, a strong buy or heavy sell of 5 SOL or more, holder milestones) are <b id="iauto">on</b>. Set <code>AUTO_INTERRUPTS=off</code> in Railway to stop them, or <code>INTERRUPTS=off</code> to stop every interruption.</p>
+      </section>
+
+      <section class="panel">
         <h2>Coins and sessions</h2>
         <p class="d">The newest coin drives the NIGHTJAR decode, unless <code>TOKEN_CA</code> is set. Preview story levels with <code>BREACH_LEVEL</code> (0 to 9). Showing now: <code id="showing">–</code></p>
         <div id="list"></div>

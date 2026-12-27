@@ -156,6 +156,34 @@
   }
   var rp = $('replay'); if (rp) rp.addEventListener('click', function () { broadcast(true); });
 
+  /* ---------- for interruptions: an alert tone of NIGHTJAR's own, and the flat voice ---------- */
+  // Two notes alternating, triangle-shaped. Deliberately not the real emergency alert tones.
+  function alarm(sec, force) {
+    var restore = false;
+    if (force && !on && build()) { if (ctx.state === 'suspended') ctx.resume(); fade(0.6, 0.1); on = true; restore = true; }
+    if (!on || !ctx) return { audible: false, restore: false };
+    var t = ctx.currentTime + 0.05, step = 0.22, n = Math.floor(sec / step);
+    for (var i = 0; i < n; i++) {
+      var o = ctx.createOscillator(), g = ctx.createGain(), at = t + i * step;
+      o.type = 'triangle'; o.frequency.value = i % 2 ? 820 : 610;
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.16, at + 0.01); g.gain.setValueAtTime(0.16, at + step - 0.02); g.gain.linearRampToValueAtTime(0, at + step);
+      o.connect(g); g.connect(master); o.start(at); o.stop(at + step + 0.02);
+    }
+    return { audible: true, restore: restore };
+  }
+  function speak(text, voiceOn) {
+    return new Promise(function (ok) {
+      var est = 1200 + String(text).length * 72;
+      if (!voiceOn || !on || !window.speechSynthesis) { setTimeout(ok, est); return; }
+      var u = new SpeechSynthesisUtterance(String(text).toLowerCase()); var v = voice(); if (v) u.voice = v;
+      u.rate = 0.82; u.pitch = 0.5; u.volume = 0.95;
+      var done = false, fin = function () { if (!done) { done = true; ok(); } };
+      u.onend = fin; u.onerror = fin; setTimeout(fin, est * 2.5);
+      window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+    });
+  }
+  function hush() { if (window.speechSynthesis) window.speechSynthesis.cancel(); }
+
   /* ---------- Morse: messages the admin keys out through the station ---------- */
   var MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
     0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.',
@@ -222,6 +250,8 @@
   window.NJ_RADIO = {
     enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
     broadcast: broadcast, groups: groups, morse: morse, busy: function () { return reading; },
+    alarm: alarm, speak: speak, hush: hush, release: function (restore) { if (restore) { on = false; fade(0, 0.8); setBtn(); } },
+    stream: function () { if (!ctx || !master) return null; if (!this._dest) { this._dest = ctx.createMediaStreamDestination(); master.connect(this._dest); } return this._dest.stream; },
     wave: function () { if (!analyser || !on) return null; analyser.getByteTimeDomainData(waveBuf); return waveBuf; }
   };
 })();
