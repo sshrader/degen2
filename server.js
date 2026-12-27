@@ -9,6 +9,7 @@ const chain = require('./chain');
 const live = require('./live');
 const antennasLib = require('./antennas');
 const xposts = require('./xposts');
+const campaign = require('./campaign');
 const card = require('./card');
 const lore = require('./lore');
 
@@ -322,6 +323,65 @@ async function adminRec(req, res) {
   signal('recording');
   send(res, 200, Object.assign({ ok: true }, m));
 }
+// ---- The launch campaign: posts for X on the countdown (see campaign.js).
+const campFile = (c) => path.join(DATA_DIR, 'campaign-' + c.cluster + '.json');
+function loadCamp(c) { try { return JSON.parse(fs.readFileSync(campFile(c), 'utf8')); } catch (e) { return null; } }
+function saveCamp(c, d) { fs.writeFileSync(campFile(c), JSON.stringify(d)); }
+const campCtx = () => ({ coin: currentCoin(), tapes: (() => { try { return JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tapes', 'index.json'), 'utf8')); } catch (e) { return []; } })() });
+function campView(c) {
+  const d = loadCamp(c); if (!d) return null;
+  const ctx = campCtx(); d.posts.forEach((p) => { if (p.status === 'pending') campaign.refresh(p, ctx); });
+  return d;
+}
+async function adminCamp(req, res) {
+  if (!guardAdmin(req, res)) return;
+  send(res, 200, { ok: true, campaign: campView(cfg()), xReady: !!campaign.xKeys(process.env), now: Date.now(), url: baseUrl(req) });
+}
+async function adminCampEdit(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 8192); if (!body) return;
+  const c = cfg(), d = loadCamp(c); if (!d) return send(res, 400, { error: 'No campaign. Start pre-launch first.' });
+  if (body.auto != null) d.auto = !!body.auto;
+  if (body.key) {
+    const p = d.posts.find((x) => x.key === body.key); if (!p) return send(res, 404, { error: 'No such post.' });
+    if (typeof body.text === 'string') { p.text = body.text.slice(0, 1000); p.edited = true; }
+    if (body.link != null) p.link = !!body.link;
+    if (['posted', 'pending', 'skipped'].includes(body.status)) { p.status = body.status; if (body.status === 'posted') { p.postedAt = Date.now(); p.by = 'hand'; } else { delete p.error; } }
+  }
+  saveCamp(c, d); send(res, 200, { ok: true, campaign: campView(c) });
+}
+// Post one now through the X API (keys required). Also used by the scheduler.
+async function sendCampPost(c, d, p) {
+  const ctx = campCtx(); campaign.refresh(p, ctx);
+  p.status = 'sending'; saveCamp(c, d);
+  try { p.tweetId = await campaign.postToX(p.text + (p.link ? '\n\n' + (process.env.PUBLIC_URL || '').replace(/\/$/, '') : ''), process.env); p.status = 'posted'; p.postedAt = Date.now(); p.by = 'auto'; delete p.error; console.log('Posted to X: ' + p.key + ' (' + p.tweetId + ')'); }
+  catch (e) { p.status = 'failed'; p.error = e.message; console.error('X post ' + p.key + ' failed: ' + e.message); }
+  saveCamp(c, d);
+}
+async function adminCampSend(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 1024); if (!body) return;
+  if (!campaign.xKeys(process.env)) return send(res, 400, { error: 'Set X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN and X_ACCESS_SECRET in Railway to post from here.' });
+  const c = cfg(), d = loadCamp(c), p = d && d.posts.find((x) => x.key === body.key);
+  if (!p) return send(res, 404, { error: 'No such post.' });
+  if (p.status === 'posted' || p.status === 'sending') return send(res, 400, { error: 'Already ' + p.status + '.' });
+  await sendCampPost(c, d, p);
+  send(res, p.status === 'posted' ? 200 : 502, { ok: p.status === 'posted', error: p.error, campaign: campView(c) });
+}
+// Auto-post: every 20 seconds, send the next post that is due. A post more than 20 minutes late is skipped as missed
+// (say the server was down), so a restart never dumps a backlog. The go-live post waits up to 45 minutes for the founder.
+let campBusy = false;
+async function campTick() {
+  if (campBusy || !campaign.xKeys(process.env)) return;
+  const c = cfg(), d = loadCamp(c); if (!d || !d.auto) return;
+  const now = Date.now(), p = d.posts.find((x) => x.status === 'pending' && x.at <= now); if (!p) return;
+  const late = now - p.at;
+  if (p.key === 't-0' && !currentCoin() && late < 45 * 60000) return;
+  if (late > (p.key === 't-0' ? 45 : 20) * 60000) { p.status = 'missed'; saveCamp(c, d); return; }
+  campBusy = true; try { await sendCampPost(c, d, p); } finally { campBusy = false; }
+}
+setInterval(() => { campTick().catch((e) => console.error('campaign:', e.message)); }, Number(process.env.CAMPAIGN_TICK_MS) || 20000).unref();
+
 // ---- Pre-launch: until the go-live time, every open receiver plays damaged recordings more often and counts down.
 const preFile = (c) => path.join(DATA_DIR, 'prelaunch-' + c.cluster + '.json');
 function loadPre(c) { try { const p = JSON.parse(fs.readFileSync(preFile(c), 'utf8')); return p && p.until ? p : null; } catch (e) { return null; } }
@@ -331,12 +391,15 @@ async function adminPre(req, res) {
   if (!guardAdmin(req, res)) return;
   const body = await jsonBody(req, res, 1024); if (!body) return;
   const c = cfg();
-  if (body.clear) { try { fs.unlinkSync(preFile(c)); } catch (e) { /* none */ } signal('prelaunch'); return send(res, 200, { ok: true, prelaunch: null }); }
+  if (body.clear) { try { fs.unlinkSync(preFile(c)); } catch (e) { /* none */ } try { fs.unlinkSync(campFile(c)); } catch (e) { /* none */ } signal('prelaunch'); return send(res, 200, { ok: true, prelaunch: null }); }
   const until = typeof body.until === 'number' ? body.until : Date.parse(body.until);
   const every = [1, 2, 3, 5].includes(Number(body.every)) ? Number(body.every) : 0;
   if (!Number.isFinite(until) || until < Date.now() + 60000 || until > Date.now() + 30 * 86400000) return send(res, 400, { error: 'Pick a go-live time between 1 minute and 30 days from now.' });
   if (!every) return send(res, 400, { error: 'Pick how often: 1, 2, 3 or 5 minutes.' });
   fs.writeFileSync(preFile(c), JSON.stringify({ until, every }));
+  // A new go-live time gets a fresh campaign of posts for X; the auto-post switch carries over.
+  const old = loadCamp(c);
+  if (!old || old.until !== until) saveCamp(c, { until, created: Date.now(), auto: old ? !!old.auto : false, posts: campaign.build(until, Date.now(), campCtx()) });
   console.log('Pre-launch until ' + new Date(until).toISOString() + ', every ' + every + ' min');
   signal('prelaunch');
   send(res, 200, { ok: true, prelaunch: preState(c) });
@@ -856,6 +919,9 @@ const ROUTES = {
   'POST /api/admin/recording': adminRec,
   'POST /api/admin/prelaunch': adminPre,
   'POST /api/admin/xposts': adminXposts,
+  'POST /api/admin/campaign': adminCamp,
+  'POST /api/admin/campaign/edit': adminCampEdit,
+  'POST /api/admin/campaign/send': adminCampSend,
   'POST /api/admin/xposted': adminXposted,
   'POST /api/admin/airplay': adminAir,
 };

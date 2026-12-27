@@ -354,7 +354,8 @@
     clearTimeout(recTimer);
     recTimer = setTimeout(function () {
       if (F.recordings === false) { recTimer = null; return; }
-      if (airIdle()) tape(null, { background: !PRE }).then(function () { recNext(recGap()); }, function () { recNext(240000); });
+      if (preDeadline && preDeadline - Date.now() < 120000) recNext(30000); // keep the last two minutes clear for the countdown
+      else if (airIdle()) tape(null, { background: !PRE }).then(function () { recNext(recGap()); }, function () { recNext(240000); });
       else recNext(15000);
     }, ms);
   }
@@ -364,7 +365,7 @@
     PRE = p && p.left > 0 ? p : null;
     preDeadline = PRE ? Date.now() + PRE.left : 0;
     window.NJ_PRE = PRE ? { deadline: preDeadline, every: PRE.every } : null;
-    if (PRE && !was) { wentLive = false; recNext((10 + Math.random() * 15) * 1000); }
+    if (PRE && !was) { wentLive = false; finalDone = false; prevLeft = null; recNext((10 + Math.random() * 15) * 1000); }
     if (p && p.left <= 0 && p.left > -60000 && !wentLive && was) goLive();
   }
   // Go-live, on every receiver that was counting down: static, then the station announces itself.
@@ -375,7 +376,51 @@
     if (window.NJ_TERM) window.NJ_TERM.out('~ the carrier is back. NIGHTJAR is on air.', 'big');
     if (window.NJ_INTERRUPT) setTimeout(function () { window.NJ_INTERRUPT.show('NIGHTJAR IS ON AIR. ALL RECEIVERS, TUNE TO 6.977.', 'THE CARRIER IS BACK'); }, 1800);
   }
-  setInterval(function () { if (preDeadline && !wentLive && Date.now() >= preDeadline) { PRE = null; preDeadline = 0; goLive(); } }, 1000);
+  /* ---------- countdown broadcasts: at each mark before go-live, every open receiver hears the station count down ---------- */
+  // [minutes before go-live, spoken, also show it full screen]
+  var MARKS = [[2160, 'thirty six hours'], [1800, 'thirty hours'], [1440, 'twenty four hours', 1], [1080, 'eighteen hours'], [720, 'twelve hours', 1], [540, 'nine hours'], [360, 'six hours', 1],
+    [180, 'three hours'], [120, 'two hours'], [60, 'one hour', 1], [30, 'thirty minutes'], [15, 'fifteen minutes'], [10, 'ten minutes', 1], [5, 'five minutes'], [1, 'one minute', 1]];
+  var prevLeft = null, finalDone = false, COUNT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  async function countdownCast(words, big) {
+    var term = window.NJ_TERM, text = 'the carrier returns in ' + words + '.';
+    if (term) term.out('~ NIGHTJAR, countdown: ' + text + (big ? ' all receivers, stand by.' : ''), big ? 'big' : 'amb');
+    if (big && window.NJ_INTERRUPT) window.NJ_INTERRUPT.show('THE CARRIER RETURNS IN ' + words.toUpperCase() + '. ALL RECEIVERS, STAND BY.', 'COUNTDOWN');
+    try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
+    if (!on || !ctx) return;
+    reading = true; emit(true, 1, 'countdown');
+    try {
+      crackle(3); var end = chimes(); await wait(Math.max(0, (end - ctx.currentTime) * 1000) + 300);
+      await speak('nightjar. ' + text, F.voice !== false);
+      if (big) { await wait(400); await speak('all receivers, stand by.', F.voice !== false); }
+    } finally { emit(false, null); reading = false; }
+  }
+  // The last ten seconds: a tick and a spoken number each second, then go-live.
+  async function finalCount(left) {
+    finalDone = true;
+    var term = window.NJ_TERM, line = term ? term.out('~ NIGHTJAR, countdown: ', 'big') : null, head = line ? line.textContent : '';
+    reading = true; emit(true, 1, 'countdown');
+    try {
+      for (var n = Math.min(10, Math.ceil(left / 1000)); n >= 1; n--) {
+        var t0 = Date.now();
+        if (line) line.textContent = head + n + '…';
+        if (on && ctx) { bell(n <= 3 ? 880 : 660, 0, 0.2, 0.25); if (F.voice !== false && window.speechSynthesis) { var u = new SpeechSynthesisUtterance(COUNT[n]); var v = voice(); if (v) u.voice = v; u.rate = 1; u.pitch = 0.5; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } }
+        await wait(preDeadline ? Math.max(0, preDeadline - (n - 1) * 1000 - Date.now()) : Math.max(0, 1000 - (Date.now() - t0)));
+      }
+    } finally { emit(false, null); reading = false; }
+  }
+  function tickCountdown() {
+    if (!preDeadline || wentLive) { prevLeft = null; return; }
+    var left = preDeadline - Date.now();
+    if (prevLeft != null) {
+      MARKS.forEach(function (m) { var at = m[0] * 60000; if (prevLeft > at && left <= at && left > at - 120000) whenQuiet(function () { countdownCast(m[1], !!m[2]); }, 0); });
+      if (!finalDone && left <= 10500 && left > 1000) finalCount(left);
+    }
+    prevLeft = left;
+  }
+  setInterval(function () {
+    tickCountdown();
+    if (preDeadline && !wentLive && Date.now() >= preDeadline) { PRE = null; preDeadline = 0; goLive(); }
+  }, 1000);
 
   async function airOnce() {
     var term = window.NJ_TERM, kind = pickA(['tape', 'tape', 'tape', 'numbers', 'numbers', 'morse', 'morse', 'voice', 'phonetic', 'static']);

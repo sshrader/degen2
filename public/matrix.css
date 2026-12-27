@@ -557,3 +557,8 @@ summary { cursor: pointer; color: var(--ph); }
 .admin label.inline { flex-direction: row; }
 .admin label.inline input[type=checkbox] { width: auto; height: auto; margin: 0; accent-color: var(--ph); }
 .admin .row label.inline { display: inline-flex; width: auto; justify-content: flex-start; gap: 8px; margin: 0; }
+.xcard.camp { border-top: 1px solid var(--ph-faint); padding: 16px 0 6px; }
+.xcard.camp.due { border-left: 3px solid var(--ph-hot); padding-left: 14px; background: rgba(255, 181, 71, .06); }
+.xcard.camp.due .xdone { color: var(--ph-hot); text-shadow: var(--glow); }
+.xcard.camp.posted, .xcard.camp.skipped, .xcard.camp.missed { opacity: .55; }
+.xcard.camp.failed .xdone { color: var(--red); }

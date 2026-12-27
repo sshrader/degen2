@@ -12,6 +12,7 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
 (async () => {
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'matrix-'));
   process.env.LAUNCH_RETRY_MS = '5';
+  process.env.CAMPAIGN_TICK_MS = '150';
   const ADMIN = 'a'.repeat(32);
   const chain = require('../chain.js');
   const wallet = () => {
@@ -292,6 +293,40 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   await post('/api/admin/xposted', { id: xm.id });
   check('a posted draft is remembered', !!(await post('/api/admin/xposts', {})).json.posted[xm.id]);
   check('the posts page is served and not indexed', (await fetch(base + '/admin/xpost')).headers.get('x-robots-tag') === 'noindex');
+
+  // The launch campaign: a schedule of X posts down to go-live, edited on /admin/xpost, posted by hand or through the X API.
+  {
+    const camp = require('../campaign.js');
+    const sig = camp.oauthHeader('POST', 'https://api.twitter.com/1.1/statuses/update.json', { key: 'xvz1evFS4wEEPTGEFPHBog', secret: 'kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw', token: '370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb', tokenSecret: 'LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE' }, { include_entities: 'true', status: 'Hello Ladies + Gentlemen, a signed OAuth request!' }, { oauth_nonce: 'kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg', oauth_timestamp: '1318622958' }).signature;
+    check('X request signing matches the example in X\u2019s docs', sig === 'hCtSmYh+iHYCEqBWrE7C7hYmtUk=', sig);
+    await post('/api/admin/prelaunch', { until: Date.now() + 36.5 * 3600000, every: 2 });
+    const c1 = (await post('/api/admin/campaign', {})).json;
+    const keys = c1.campaign.posts.map((p) => p.key);
+    check('a 36-hour countdown gets the full schedule of posts', keys.join(',') === 't-36h,t-30h,t-24h,t-18h,t-12h,t-6h,t-3h,t-1h,t-30m,t-10m,t-0' && c1.xReady === false, keys.join(','));
+    check('posting through the API without keys is refused', (await post('/api/admin/campaign/send', { key: 't-36h' })).status === 400);
+    const ed = await post('/api/admin/campaign/edit', { key: 't-3h', text: 'THREE HOURS.', link: true });
+    check('a campaign post can be edited', ed.json.campaign.posts.find((p) => p.key === 't-3h').text === 'THREE HOURS.');
+    // A fake X API: records what it receives.
+    const got = [];
+    const xs = http.createServer((q, r) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { got.push({ url: q.url, auth: q.headers.authorization || '', body: b }); r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify({ data: { id: String(1000 + got.length), text: 'x' } })); }); });
+    await new Promise((ok) => xs.listen(0, '127.0.0.1', ok));
+    Object.assign(process.env, { X_API_KEY: 'k', X_API_SECRET: 's', X_ACCESS_TOKEN: 't', X_ACCESS_SECRET: 'ts', X_API_BASE: 'http://127.0.0.1:' + xs.address().port });
+    const sent = await post('/api/admin/campaign/send', { key: 't-36h' });
+    check('Post now sends a signed request to X', sent.status === 200 && got.length === 1 && got[0].url === '/2/tweets' && /^OAuth .*oauth_signature="/.test(got[0].auth) && JSON.parse(got[0].body).text.startsWith('6.977 MHz'), JSON.stringify(got[0]));
+    // Auto-post: a post that falls due goes out by itself; one far too late is skipped, never sent.
+    const f = path.join(process.env.DATA_DIR, 'campaign-devnet.json'), d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    d.auto = true; d.posts.find((p) => p.key === 't-30h').at = Date.now() - 1000; d.posts.find((p) => p.key === 't-24h').at = Date.now() - 2000; d.posts.find((p) => p.key === 't-24h').at = Date.now() - 25 * 60000;
+    fs.writeFileSync(f, JSON.stringify(d));
+    await new Promise((ok) => setTimeout(ok, 900));
+    const d2 = (await post('/api/admin/campaign', {})).json.campaign.posts;
+    const p30 = d2.find((p) => p.key === 't-30h'), p24 = d2.find((p) => p.key === 't-24h');
+    check('auto-post sends a post when it falls due', p30.status === 'posted' && p30.by === 'auto' && !!p30.tweetId && got.length === 2, JSON.stringify(p30));
+    check('a post 25 minutes late is skipped, not sent', p24.status === 'missed' && got.length === 2);
+    ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET', 'X_API_BASE'].forEach((k) => delete process.env[k]);
+    xs.close();
+    await post('/api/admin/prelaunch', { clear: true });
+    check('ending pre-launch removes the campaign', (await post('/api/admin/campaign', {})).json.campaign === null);
+  }
 
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);

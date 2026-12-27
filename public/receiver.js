@@ -414,10 +414,10 @@
       var now = Date.now(); S.buyTimes = S.buyTimes.filter(function (x) { return now - x < 60000; });
       var pre = window.NJ_PRE, preLeft = pre ? Math.max(0, pre.deadline - Date.now()) : 0;
       function hms(ms) { var x = Math.floor(ms / 1000), h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, sec = x % 60; return (h ? h + 'h ' : '') + String(m).padStart(2, '0') + 'm ' + String(sec).padStart(2, '0') + 's'; }
-      if (hud.pct) hud.pct.textContent = S.bcast && S.mode === 'tape' ? 'RECORDING' : pre ? 'on air in ' + hms(preLeft) : S.idle ? 'no carrier' : S.bcast ? (S.mode === 'morse' ? 'MORSE' : S.mode === 'tape' ? 'RECORDING' : 'BROADCAST') : 'pad ' + S.cipher.toFixed(1) + '% decoded';
+      if (hud.pct) hud.pct.textContent = S.bcast && S.mode === 'tape' ? 'RECORDING' : S.bcast && S.mode === 'countdown' && pre ? 'on air in ' + hms(preLeft) : pre ? 'on air in ' + hms(preLeft) : S.idle ? 'no carrier' : S.bcast ? (S.mode === 'morse' ? 'MORSE' : S.mode === 'tape' ? 'RECORDING' : S.mode === 'countdown' ? 'COUNTDOWN' : 'BROADCAST') : 'pad ' + S.cipher.toFixed(1) + '% decoded';
       if (hud.rate) hud.rate.textContent = S.buyTimes.length + ' on air / min';
       if (hud.gain) { hud.gain.hidden = !S.antennas; hud.gain.textContent = 'array +' + (S.gain || 0).toFixed(1) + ' dB  ' + S.antennas + (S.antennas === 1 ? ' antenna' : ' antennas'); }
-      if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? (S.mode === 'morse' ? 'NIGHTJAR is keying' : S.mode === 'tape' ? 'a damaged recording' : 'NIGHTJAR is reading') : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
+      if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? (S.mode === 'morse' ? 'NIGHTJAR is keying' : S.mode === 'tape' ? 'a damaged recording' : S.mode === 'countdown' ? 'NIGHTJAR counts down' : 'NIGHTJAR is reading') : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
       var lab = 'Receiver view of the band around 6.977 megahertz. Pad ' + Math.round(S.cipher) + ' percent decoded. ' + S.buyTimes.length + ' signals in the last minute.';
       if (lab !== lastLabel) { cvs.setAttribute('aria-label', lab); lastLabel = lab; }
     }
