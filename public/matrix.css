@@ -510,3 +510,10 @@ summary { cursor: pointer; color: var(--ph); }
 /* ---------- clips ---------- */
 .dock button.rec { color: #fff; background: #7a1f1f; border-color: var(--red); text-shadow: none; }
 .clipvid { display: block; width: 100%; max-width: 900px; max-height: 58vh; background: #000; border: 1px solid var(--ph-faint); margin-bottom: 14px; }
+.logent header .readbtn { margin-left: auto; font-size: 16px; padding: 2px 8px; }
+.vlisten { grid-column: 1; grid-row: 3; align-self: end; color: var(--ph); font-size: 18px; }
+.vlisten::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; background: var(--red); box-shadow: 0 0 8px rgba(255, 90, 90,.7); animation: blink 1.4s steps(1) infinite; vertical-align: 1px; }
+@media (prefers-reduced-motion: reduce) { .vlisten::before { animation: none; } }
+.log .sharebox { margin: 4px 0 8px; }
+.log .sharebox .row { gap: 8px; }
+.log .amb { color: #8fb7c4; font-style: italic; text-shadow: 0 0 6px rgba(127, 231, 255,.25); }

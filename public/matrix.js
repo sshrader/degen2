@@ -186,7 +186,7 @@
   }
 
   /* ---------- data ---------- */
-  var firstData = fetch('/api/live').then(function (r) { return r.json(); }).catch(function () { return null; });
+  var firstData = fetch('/api/live?r=' + (window.NJ_TAB || (window.NJ_TAB = Math.random().toString(16).slice(2, 14).padEnd(12, '0')))).then(function (r) { return r.json(); }).catch(function () { return null; });
   function operatorNumber() {
     var n = store.get('op', 0);
     if (n) return Promise.resolve(n);
@@ -493,6 +493,34 @@
     });
   }
   window.addEventListener('load', hookLive);
+  /* ---------- faint intercepts: story fragments that drift in while someone keeps listening (AMBIENT=off stops them) ---------- */
+  var AMBIENT = [
+    [0, 'faint voice under the carrier: "...seven... seven..."'], [0, 'carrier drift logged: 6.977, 6.976, 6.977. then steady.'],
+    [0, 'R-0: if you are reading this, stay on the frequency.'], [0, 'R-0: the three groups before 00000 are not weather. read them in pairs. 01 is A.'], [0, 'a receiver in the array reports the chimes began four seconds early tonight.'],
+    [0, 'someone in the array asked who R-0 is. no answer on 6.977.'], [0, 'the noise floor dipped for exactly nine seconds. then the band came back.'],
+    [1, 'the date 1977-09-02 showed up in the noise floor twice in one hour.'], [1, 'a receiver swears the chimes are one note shorter than in 1977.'],
+    [2, 'sonar contact logged near 52 N 31 W. no ship reported in the area.'], [2, 'a fishing boat near 52 N reported a light on the water at 03:00. no buoy on the charts.'],
+    [3, 'note left by RECEIVER 07 (1985 to 1990): "it knows when you stop listening."'], [3, 'RECEIVER 04 signed off in 1986 with one word: "balanced".'],
+    [4, 'the ledger has 17,950 pages. nobody has found where the entries go.'], [4, 'R-0: every buy is an entry now. we are writing in its book.'],
+    [5, 'at 03:00:07 the voice said "hello" again. nobody had asked it anything.'], [5, 'the plain voice paused for breath. stations do not breathe.'],
+    [6, 'the second carrier on 6.978 read tonight\u2019s numbers backwards.'], [7, 'the buoy\u2019s light is blinking in time with the chimes.'],
+    [8, 'reel 17,951 has appeared in the count. there have only been 17,950 nights.'], [9, 'after sign-off the carrier stayed up for one more minute. nobody knows why.']
+  ];
+  var ambSeen = store.get('amb', []);
+  function ambient() {
+    var feats = D && D.features, lvl = D && D.breach ? D.breach.level : 0;
+    var quiet = !running && !document.hidden && !(window.MF_APPS && window.MF_APPS.isOpen()) && $('grant').hidden && !(window.NJ_RADIO && window.NJ_RADIO.busy());
+    if (quiet && !(feats && feats.ambient === false)) {
+      var pool = AMBIENT.filter(function (a) { return a[0] <= lvl; }), fresh = pool.filter(function (a) { return ambSeen.indexOf(a[1]) < 0; });
+      var pickOne = (fresh.length ? fresh : pool)[rnd((fresh.length ? fresh : pool).length)];
+      if (pickOne) {
+        out('~ ' + pickOne[1], 'amb');
+        if (ambSeen.indexOf(pickOne[1]) < 0) { ambSeen.push(pickOne[1]); store.set('amb', ambSeen.slice(-40)); }
+      }
+    }
+    setTimeout(ambient, (150 + rnd(150)) * 1000);
+  }
+  setTimeout(ambient, 75000);
   window.NJ_TERM = { out: out, packetLine: packetLine, data: function () { return D; }, receiver: function () { return op; } };
 
   /* ---------- commands ---------- */
@@ -500,7 +528,7 @@
   var COMMANDS = {
     help: function () {
       out('receiver:', 'h');
-      [['status', 'where the decode stands'], ['logs', 'the transmissions decoded so far'], ['listen', 'turn the station\u2019s sound on or off'], ['broadcast', 'hear tonight\u2019s broadcast now'], ['morse', 'hear the last morse message again'],
+      [['status', 'where the decode stands'], ['logs', 'the transmissions decoded so far'], ['listen', 'turn the station\u2019s sound on or off'], ['broadcast', 'hear tonight\u2019s broadcast now'], ['morse', 'hear the last morse message again'], ['solve <word>', 'the word hidden in tonight\u2019s broadcast'],
        ['whoami', 'your receiver number'], ['ca', 'the contract address'], ['price', 'price, market cap, curve'], ['scan', 'safety scan of the coin'],
        ['freq <wallet>', 'find your own frequency on the band'], ['tape on|off', 'live pages and static in this log'], ['launch', 'launch your own coin'], ['run', 'tune in again from the top']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
       out('programs:', 'h');
@@ -555,6 +583,15 @@
     sudo: function () { out('NIGHTJAR does not take orders. it only reads.', 'w'); },
     listen: function () { if (window.NJ_RADIO) { var on = window.NJ_RADIO.toggle(); out('sound ' + (on ? 'on. pages chime, static crackles.' : 'off.'), 'd'); } },
     broadcast: function () { if (window.NJ_RADIO) window.NJ_RADIO.broadcast(true); },
+    solve: function (a) {
+      if (!window.NJ_RADIO) return;
+      var guess = String(a || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+      if (!guess) { out('solve <word>: tonight\u2019s broadcast hides one word in the three groups before 00000. read them as pairs. 01 is A.', 'd'); return; }
+      var w = window.NJ_RADIO.word(), night = Math.floor((Date.now() - Date.UTC(1977, 8, 2, 3)) / 86400000) + 1;
+      if (guess !== w) { out('no. the pad does not balance with ' + guess + '. listen again: type broadcast.', 'w'); return; }
+      out('DECODED. tonight\u2019s word is ' + w + '. the array logs your receiver as a codebreaker.', 'big');
+      if (window.MF_APPS) { window.MF_APPS.badge('codebreaker'); var row = add('sharebox'); window.MF_APPS.kit.shareRow(row, 'code', night, 'I broke NIGHTJAR\u2019s code for night ' + fmt(night) + '. Can you?'); }
+    },
     morse: function (a) {
       if (!window.NJ_RADIO) return;
       if (a && a.trim()) { window.NJ_RADIO.morse(a.slice(0, 60), { local: true, force: true }); return; }
@@ -570,8 +607,11 @@
       var f = window.NJ_FREQ ? window.NJ_FREQ(a) : null;
       try { localStorage.setItem('nj:mywallet', JSON.stringify(a)); } catch (e) { /* fine */ }
       if (window.NJ_VIEW) window.NJ_VIEW.mark(a);
+      if (window.MF_APPS) window.MF_APPS.badge('tuned');
       out('your receiver sits at ' + (f ? f.toFixed(3) : '?') + ' MHz. it is marked in cyan on the band; your buys rise there.', 'h');
       out('saved on this device only. freq clear removes it.', 'd');
+      // A card for X: the link preview shows this frequency in the receiver look.
+      if (f && window.MF_APPS && window.MF_APPS.kit.shareRow) { var row = add('sharebox'); window.MF_APPS.kit.shareRow(row, 'freq', Math.round(f * 1000), 'My receiver is on ' + f.toFixed(3) + ' MHz. Every night at 03:00 UTC, NIGHTJAR reads.'); }
     },
     clear: function () { log.textContent = ''; },
     exit: function () { out('you can turn the receiver off. NIGHTJAR will still read at 03:00.', 'd'); },

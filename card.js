@@ -107,7 +107,7 @@ function siteCard({ host, symbol, mint, status }) {
 function scoreCard({ host, symbol, big, line }) {
   const l = chrome(host, symbol);
   l.push({ text: big, size: fit(big, [224, 112, 80], W - 120), color: 'hot', y: 140, align: 'center' });
-  l.push({ text: line, size: fit(line, [80, 40], W - 120), color: 'ph', y: 400, align: 'center' });
-  return render(l);
+  l.push({ text: line, size: fit(line, [80, 40], W - 120), color: 'ph', y: 410, align: 'center' });
+  return render(l, 376);
 }
 module.exports = { siteCard, scoreCard, measure };

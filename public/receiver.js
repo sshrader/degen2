@@ -39,6 +39,15 @@
     m.parentNode.title = b + s > 0 ? Math.round(p * 100) + '% of the last five minutes\u2019 volume was buys' : 'No trades in the last five minutes';
   }
   setInterval(meter, 2000); meter();
+  // Listening now, from the live feed (LISTENERS=off hides it).
+  window.addEventListener('load', function () {
+    if (!window.MF_LIVE) return;
+    window.MF_LIVE.on(function (d) {
+      var e = document.getElementById('vlisten'); if (!e || !d) return;
+      var n = d.listening; e.hidden = n == null;
+      if (n != null) e.textContent = n + (n === 1 ? ' receiver' : ' receivers') + ' listening now';
+    });
+  });
 
   /* ---------- the oscilloscope under the HUD ---------- */
   function scopeStart() {

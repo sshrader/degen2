@@ -45,7 +45,7 @@
   function poll() {
     clearTimeout(L.timer);
     if (document.hidden) { L.timer = setTimeout(poll, 15000); return; }
-    fetch('/api/live').then(function (r) { return r.json(); }).then(function (j) {
+    fetch('/api/live?r=' + (window.NJ_TAB || (window.NJ_TAB = Math.random().toString(16).slice(2, 14).padEnd(12, '0')))).then(function (r) { return r.json(); }).then(function (j) {
       L.data = j;
       L.subs.slice().forEach(function (f) { try { f(j); } catch (e) { console.error(e); } });
     }).catch(function () {}).then(function () { L.timer = setTimeout(poll, L.fast > 0 ? 5000 : 12000); });
@@ -184,6 +184,23 @@
   /* =====================================================================
      logs: the transmissions the array has decoded. The server only sends a log's text once its level is open.
      ===================================================================== */
+  // The transmissions, read by the browser's speech voice: slow, low and flat, like the station.
+  var reading = null;
+  function readAloud(text, b) {
+    var S = window.speechSynthesis; if (!S) return;
+    if (reading === b) { S.cancel(); return; }
+    S.cancel();
+    var lines = text.replace(/- R-0\s*$/, 'R zero.').replace(/\b(\d)\.(\d+)\b/g, '$1 point $2').split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var vs = S.getVoices(), v = vs.filter(function (x) { return /^en/i.test(x.lang) && /female|samantha|zira|susan|karen|moira|tessa|serena/i.test(x.name); })[0] || vs.filter(function (x) { return /^en/i.test(x.lang); })[0];
+    reading = b; document.querySelectorAll('.readbtn').forEach(function (x) { x.textContent = 'read aloud'; }); b.textContent = 'stop';
+    lines.forEach(function (l, i) {
+      var u = new SpeechSynthesisUtterance(l.toLowerCase()); if (v) u.voice = v; u.rate = 0.8; u.pitch = 0.55;
+      if (i === lines.length - 1) u.onend = u.onerror = function () { if (reading === b) { reading = null; b.textContent = 'read aloud'; } };
+      S.speak(u);
+    });
+    // cancel() fires onend on the last line too, which resets the button.
+    var check = setInterval(function () { if (!S.speaking && !S.pending) { clearInterval(check); if (reading === b) { reading = null; b.textContent = 'read aloud'; } } }, 500);
+  }
   A.register('logs', {
     title: 'transmissions', sub: 'What the array has decoded from NIGHTJAR. A new one opens each time a page of the pad decodes.',
     run: function (body) {
@@ -202,6 +219,11 @@
           var hs = el('span', 'd', L.open ? (L.at && L.id > 0 ? 'decoded ' + new Date(L.at).toLocaleDateString() : 'open') : L.partial ? '' : 'encrypted. decodes at ' + L.need);
           if (L.partial) { hs.appendChild(el('span', 'pct', L.pct + '% of the way there')); hs.appendChild(document.createTextNode('. decodes at ' + L.need)); }
           head.appendChild(hs);
+          // Read aloud, in the station's flat voice (VOICE=off hides it).
+          var feats = window.MF_LIVE && window.MF_LIVE.data() && window.MF_LIVE.data().features;
+          if (L.open && window.speechSynthesis && !(feats && feats.voice === false)) {
+            var rb = K.btn('read aloud', 'ghost sm readbtn', function () { readAloud(L.text, rb); }); head.appendChild(rb);
+          }
           box.appendChild(head);
           var pre = el('pre');
           if (L.open) {
@@ -229,7 +251,7 @@
         if (j.level >= 1) A.badge('reader');
         list.appendChild(el('p', 'fic', 'NIGHTJAR, its receivers and R-0 are fiction. The coin is a meme with no utility.'));
       }, function () { list.textContent = ''; list.appendChild(el('p', 'w', 'The transmissions did not load. Try again in a moment.')); });
-      return function () { clearInterval(spin); };
+      return function () { clearInterval(spin); if (window.speechSynthesis) window.speechSynthesis.cancel(); };
     }
   });
 })();

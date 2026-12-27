@@ -221,6 +221,16 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('an interruption can be cleared', (await post('/api/admin/interrupt', { text: '' })).json.cleared === true);
   check('serves /interrupt.js and /clip.js', (await fetch(base + '/interrupt.js')).status === 200 && (await fetch(base + '/clip.js')).status === 200);
 
+  // Frequency cards: in range only.
+  const fq = await fetch(base + '/og/freq/6997/neo.png');
+  check('a frequency card is a PNG', fq.status === 200 && fq.headers.get('content-type') === 'image/png');
+  check('a frequency off the band is refused', (await fetch(base + '/og/freq/9000/neo.png')).status === 404);
+  check('the frequency share page names it', (await (await fetch(base + '/s/freq/6997/neo')).text()).includes('6.997 MHz'));
+  const ln = await (await fetch(base + '/api/live?r=abcdef123456')).json();
+  check('listening now counts open tabs', ln.listening >= 1);
+
+  check('a codebreaker card names the night', (await (await fetch(base + '/s/code/18015/neo')).text()).includes('neo broke night 18,015'));
+
   // Leaderboard.
   const sc = async (body) => post('/api/scores', body, { admin: false });
   check('a good score is posted', (await sc({ game: 'snipe', name: 'neo', score: 1200 })).json.rank === 1);

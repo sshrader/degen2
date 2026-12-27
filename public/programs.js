@@ -29,7 +29,9 @@
     ['dlog', 'Discrete log', 'Find k in curve lab without brute force'],
     ['vast', 'Too big to guess', 'Max out the attacker in keyspace'],
     ['scanner', 'Did your research', 'Run the safety scan on the coin'],
-    ['reader', 'Read the transmissions', 'Open every transmission decoded so far']
+    ['reader', 'Read the transmissions', 'Open every transmission decoded so far'],
+    ['codebreaker', 'Codebreaker', 'Solve the word hidden in a nightly broadcast'],
+    ['tuned', 'On the frequency', 'Find your own frequency with freq']
   ];
   function badge(id) {
     var got = store.get('badges', {});

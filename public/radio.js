@@ -73,7 +73,18 @@
 
   /* ---------- on and off ---------- */
   function setBtn() { var b = $('snd'); if (!b) return; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.textContent = on ? 'sound on' : 'sound off'; b.classList.toggle('on', on); }
+  // The Railway switches, read from the live feed: SOUND=off, BROADCAST=off.
+  var F = {};
+  function applyFeatures(d) {
+    if (!d || !d.features) return; F = d.features;
+    var b = $('snd'); if (b) b.hidden = F.sound === false;
+    var r = $('replay'); if (r) r.hidden = F.broadcast === false;
+    var bc = $('bcast'); if (bc) bc.hidden = F.broadcast === false;
+    if (F.sound === false && on) disable();
+  }
+  window.addEventListener('load', function () { if (window.MF_LIVE) window.MF_LIVE.on(applyFeatures); });
   function enable() {
+    if (F.sound === false) return false;
     if (!build()) return false;
     if (ctx.state === 'suspended') ctx.resume();
     on = true; fade(0.6, 0.8); store.set('sound', true); setBtn(); return true;
@@ -103,11 +114,23 @@
   function nextAt(now) { var d = new Date(now), t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 3, 0, 0); return t <= now ? t + 86400000 : t; }
   function p5(n) { n = Math.max(0, Math.floor(n)) % 100000; return ('00000' + n).slice(-5); }
   // Tonight's groups: the same for every receiver, built from the coin's real numbers and the date.
+  // Tonight's word: one from the story, the same for everyone, hidden in groups 5 to 7 as letter pairs (01 = A ... 26 = Z),
+  // padded with 00 and ended with a check digit (the sum of the other fourteen digits, mod 10).
+  var CODEWORDS = ['BUOY', 'LEDGER', 'TAPES', 'ARRAY', 'CHIMES', 'CARRIER', 'SWELL', 'SONAR', 'RECEIVE', 'BALANCE', 'REELS', 'SIGNAL', 'STATIC', 'ANCHOR',
+    'NORTH', 'DEPTH', 'NIGHT', 'LISTEN', 'PAGES', 'ENTRY', 'BOOKS', 'MAST', 'OCEAN', 'SILENT', 'VOICE', 'ECHO', 'TENTH', 'DIAL', 'KEEPER', 'TIDE'];
+  function word() {
+    var D = window.NJ_TERM && window.NJ_TERM.data(), mint = D && D.coin ? D.coin.mint : 'NO-CARRIER';
+    return CODEWORDS[hashOf(mint + utcDay(Date.now() - 3 * 3600000) + 'w') % CODEWORDS.length];
+  }
   function groups() {
-    var D = window.NJ_TERM && window.NJ_TERM.data(), b = D && D.breach, mint = D && D.coin ? D.coin.mint : 'NO-CARRIER';
-    var day = utcDay(Date.now() - 3 * 3600000), night = Math.floor((Date.now() - Date.UTC(1977, 8, 2, 3)) / 86400000) + 1, h = hashOf(mint + day);
+    var D = window.NJ_TERM && window.NJ_TERM.data(), b = D && D.breach;
+    var night = Math.floor((Date.now() - Date.UTC(1977, 8, 2, 3)) / 86400000) + 1;
     var g = ['06977', p5(night), p5(b ? b.cipher * 100 : 0), p5(b && b.nodes != null ? b.nodes : (b ? b.operators : 0))];
-    for (var i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; g.push(p5(h)); }
+    var digits = word().split('').map(function (ch) { return ('0' + (ch.charCodeAt(0) - 64)).slice(-2); }).join('');
+    while (digits.length < 14) digits += '00';
+    var sum = 0; for (var i = 0; i < 14; i++) sum += +digits[i];
+    digits += String(sum % 10);
+    g.push(digits.slice(0, 5), digits.slice(5, 10), digits.slice(10, 15));
     g.push('00000');
     return g;
   }
@@ -147,6 +170,13 @@
         emit(true, -1);
       }
       await wait(audible ? 650 : 320);
+    }
+    // Since graduation the station adds one line in plain voice after the numbers.
+    var Dd = window.NJ_TERM && window.NJ_TERM.data(), lv = Dd && Dd.breach ? Dd.breach.level : 0;
+    if (lv >= 5) {
+      var plain = lv >= 9 ? 'THE LEDGER BALANCES. SEE YOU AT 03:00.' : lv >= 6 ? 'THE OTHER BOOK IS LISTENING TOO.' : 'HELLO, RECEIVERS.';
+      if (term) term.out(plain, 'bc');
+      if (audible) await speak(plain, F.voice !== false); else await wait(1500);
     }
     if (audible && ctx) { bell(SCALE[2], 0, 0.2, 1.8); await wait(500); bell(SCALE[0], 0, 0.2, 2.2); }
     if (term) term.out('end of broadcast. see you at 03:00.', 'd');
@@ -238,7 +268,13 @@
   var target = nextAt(Date.now());
   function tick() {
     var now = Date.now(), left = target - now, el = $('bcastin');
-    if (left <= 0) { target = nextAt(now + 1000); if (left > -60000) broadcast(false); }
+    if (left <= 0) { target = nextAt(now + 1000); if (left > -60000 && F.broadcast !== false) broadcast(false); }
+    // Ten minutes before, once per night: a heads-up in the terminal and a toast.
+    if (left <= 600000 && left > 595000 && F.broadcast !== false && store.get('warned', 0) !== target) {
+      store.set('warned', target);
+      if (window.NJ_TERM) window.NJ_TERM.out('NIGHTJAR reads in 10 minutes. Turn your sound on and stay tuned.', 'h');
+      if (window.MF_APPS) window.MF_APPS.kit.toast('NIGHTJAR reads in 10 minutes.');
+    }
     if (el) {
       var s = Math.max(0, Math.floor((target - Date.now()) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
       el.textContent = reading ? 'on air' : h ? h + 'h ' + (m < 10 ? '0' : '') + m + 'm' : m + 'm ' + ('0' + (s % 60)).slice(-2) + 's';
@@ -249,7 +285,7 @@
 
   window.NJ_RADIO = {
     enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
-    broadcast: broadcast, groups: groups, morse: morse, busy: function () { return reading; },
+    broadcast: broadcast, groups: groups, word: word, morse: morse, busy: function () { return reading; },
     alarm: alarm, speak: speak, hush: hush, release: function (restore) { if (restore) { on = false; fade(0, 0.8); setBtn(); } },
     stream: function () { if (!ctx || !master) return null; if (!this._dest) { this._dest = ctx.createMediaStreamDestination(); master.connect(this._dest); } return this._dest.stream; },
     wave: function () { if (!analyser || !on) return null; analyser.getByteTimeDomainData(waveBuf); return waveBuf; }

@@ -264,10 +264,21 @@ async function adminInterrupt(req, res) {
 }
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
 const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
-const features = () => ({ autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
+const features = () => ({ listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
+// Listening now: each open tab sends a random id with its poll; tabs seen in the last 45 seconds are counted.
+// Nothing about the visitor is kept beyond that id and the time.
+const listeners = new Map();
+function listening(req) {
+  const id = new URL(req.url, 'http://x').searchParams.get('r') || '', now = Date.now();
+  if (/^[a-f0-9]{8,32}$/.test(id)) { if (listeners.size < 50000 || listeners.has(id)) listeners.set(id, now); }
+  let n = 0;
+  for (const [k, t] of listeners) { if (now - t > 45000) listeners.delete(k); else n++; }
+  return n;
+}
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
-  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  const nowListening = listening(req);
+  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f, listening: f.listeners ? nowListening : null })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -281,12 +292,14 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '
 const SHARE = {
   snipe: { min: 1, max: 2000000, big: (v) => v.toLocaleString('en-US'), line: (n) => n + ' strong signals caught' },
   mine: { min: 3, max: 8, big: (v) => '0'.repeat(v) + '\u2026', line: (n) => n + ' forced a page' },
+  freq: { min: 6911, max: 7043, big: (v) => (v / 1000).toFixed(3) + ' MHz', line: (n) => n + ' is listening' },
+  code: { min: 17000, max: 40000, big: () => 'DECODED', line: (n, v) => n + ' broke night ' + Number(v).toLocaleString('en-US') },
 };
 function shareOf(game, v, name) {
   const g = SHARE[game], n = Number(v);
   if (!g || !Number.isInteger(n) || n < g.min || n > g.max) return null;
   const who = /^[A-Za-z0-9_-]{2,12}$/.test(name || '') ? name : 'anon';
-  return { game, v: n, who, big: g.big(n), line: g.line(who) };
+  return { game, v: n, who, big: g.big(n), line: g.line(who, n) };
 }
 const imgCache = new Map();
 function cachedPng(key, make) {
