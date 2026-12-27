@@ -283,6 +283,16 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   await post('/api/admin/prelaunch', { clear: true });
   check('ending pre-launch clears it', (await (await fetch(base + '/api/live')).json()).prelaunch === null);
 
+  // Posts for X: drafts need the admin token, include the latest Morse in Morse code, and remember what was posted.
+  check('posts for X need the admin token', (await post('/api/admin/xposts', {}, { admin: false })).status === 401);
+  await post('/api/admin/morse', { text: 'SOS' });
+  const xp = await post('/api/admin/xposts', {});
+  const xm = xp.json.posts.find((p) => p.kind === 'morse');
+  check('posts for X include the Morse message as dots and dashes', xp.status === 200 && xm && xm.text.includes('... --- ...') && xp.json.posts.some((p) => p.kind === 'recording') && xp.json.posts.some((p) => p.kind === 'tonight'));
+  await post('/api/admin/xposted', { id: xm.id });
+  check('a posted draft is remembered', !!(await post('/api/admin/xposts', {})).json.posted[xm.id]);
+  check('the posts page is served and not indexed', (await fetch(base + '/admin/xpost')).headers.get('x-robots-tag') === 'noindex');
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

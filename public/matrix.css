@@ -543,3 +543,17 @@ summary { cursor: pointer; color: var(--ph); }
 .ants a.launchbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }
 .ants a.launchbtn:hover, .ants a.launchbtn:focus-visible { background: var(--ph); color: var(--tube); }
 .vmasts span.say { color: var(--amber); text-shadow: 0 0 8px rgba(127, 231, 255,.7); }
+.xcard .xhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.xcard .xhead h2 { margin: 0; }
+.xcard .xkind { color: var(--ph-dim); font-size: 13px; }
+.xcard .xdone { color: var(--amber); font-size: 13px; margin-left: auto; }
+.xcard.done { opacity: .6; }
+.xcard .xtext { width: 100%; box-sizing: border-box; margin: 12px 0; font: 15px/1.45 var(--mono); white-space: pre-wrap; }
+.xcard .xcount { color: var(--ph-dim); font-size: 13px; margin-right: auto; }
+.xcard .xcount.over { color: var(--red); }
+.admin a.btnlink, .bar a.ghost { display: inline-block; padding: 7px 14px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }
+.admin a.btnlink:hover, .admin a.btnlink:focus-visible { background: var(--ph); color: var(--tube); }
+.bar a.ghost { padding: 4px 10px; font-size: 15px; margin-left: auto; }
+.admin label.inline { flex-direction: row; }
+.admin label.inline input[type=checkbox] { width: auto; height: auto; margin: 0; accent-color: var(--ph); }
+.admin .row label.inline { display: inline-flex; width: auto; justify-content: flex-start; gap: 8px; margin: 0; }

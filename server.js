@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const chain = require('./chain');
 const live = require('./live');
 const antennasLib = require('./antennas');
+const xposts = require('./xposts');
 const card = require('./card');
 const lore = require('./lore');
 
@@ -339,6 +340,27 @@ async function adminPre(req, res) {
   console.log('Pre-launch until ' + new Date(until).toISOString() + ', every ' + every + ' min');
   signal('prelaunch');
   send(res, 200, { ok: true, prelaunch: preState(c) });
+}
+// ---- /admin/xpost: ready-made posts for X, opened in X's own compose window. Which ones were posted is kept here.
+const xpostedFile = (c) => path.join(DATA_DIR, 'xposted-' + c.cluster + '.json');
+function loadXposted(c) { try { return JSON.parse(fs.readFileSync(xpostedFile(c), 'utf8')) || {}; } catch (e) { return {}; } }
+const TAPES_INDEX = (() => { try { return JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tapes', 'index.json'), 'utf8')); } catch (e) { return []; } })();
+async function adminXposts(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const c = cfg(), f = features(), snap = (await liveSnap()).snap;
+  const posts = xposts.buildPosts({ coin: currentCoin(), snap, morse: loadMorse(c), interrupt: loadInterrupt(c), tapes: TAPES_INDEX, array: f.antennas ? array.state(snap) : null, prelaunch: preState(c) });
+  send(res, 200, { ok: true, posts, posted: loadXposted(c), url: baseUrl(req) });
+}
+async function adminXposted(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 1024); if (!body) return;
+  const id = typeof body.id === 'string' ? body.id.slice(0, 120) : '';
+  if (!id) return send(res, 400, { error: 'Missing post id.' });
+  const c = cfg(), d = loadXposted(c);
+  if (body.posted === false) delete d[id]; else d[id] = Date.now();
+  const keys = Object.keys(d); if (keys.length > 2000) keys.sort((a, b) => d[a] - d[b]).slice(0, keys.length - 2000).forEach((k) => delete d[k]);
+  fs.writeFileSync(xpostedFile(c), JSON.stringify(d));
+  send(res, 200, { ok: true, posted: d });
 }
 const bcastFile = (c) => path.join(DATA_DIR, 'bcast-' + c.cluster + '.json');
 function loadBcast(c) { try { return JSON.parse(fs.readFileSync(bcastFile(c), 'utf8')); } catch (e) { return null; } }
@@ -774,6 +796,9 @@ async function postScore(req, res) {
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/admin': ['admin.html', 'text/html; charset=utf-8'],
+  '/admin/xpost': ['xpost.html', 'text/html; charset=utf-8'],
+  '/admin/xpost/': ['xpost.html', 'text/html; charset=utf-8'],
+  '/xpost.js': ['xpost.js', 'application/javascript; charset=utf-8'],
   '/launch': ['launch.html', 'text/html; charset=utf-8'],
   '/matrix.css': ['matrix.css', 'text/css; charset=utf-8'],
   '/matrix.js': ['matrix.js', 'application/javascript; charset=utf-8'],
@@ -830,6 +855,8 @@ const ROUTES = {
   'POST /api/admin/broadcast': adminBcast,
   'POST /api/admin/recording': adminRec,
   'POST /api/admin/prelaunch': adminPre,
+  'POST /api/admin/xposts': adminXposts,
+  'POST /api/admin/xposted': adminXposted,
   'POST /api/admin/airplay': adminAir,
 };
 const server = http.createServer(async (req, res) => {
@@ -869,7 +896,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(html);
     }
     const s = STATIC[p];
-    if (s) return serveFile(res, path.join(PUBLIC, s[0]), s[1], s[1].startsWith('text/html') ? Object.assign({}, PAGE_HEADERS, p === '/admin' ? { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' } : {}) : null);
+    if (s) return serveFile(res, path.join(PUBLIC, s[0]), s[1], s[1].startsWith('text/html') ? Object.assign({}, PAGE_HEADERS, p.startsWith('/admin') ? { 'X-Robots-Tag': 'noindex', 'Cache-Control': 'no-store' } : {}) : null);
     return send(res, 404, 'Not found');
   } catch (e) {
     console.error(e);
