@@ -141,7 +141,7 @@
   }
   function say(digit) {
     return new Promise(function (ok) {
-      if (!window.speechSynthesis || !on) { if (ctx && on) bell(330 + digit * 22, 0, 0.18, 0.4); setTimeout(ok, 520); return; }
+      if (!window.speechSynthesis || !on || F.voice === false) { if (ctx && on) bell(330 + digit * 22, 0, 0.18, 0.4); setTimeout(ok, 520); return; }
       var u = new SpeechSynthesisUtterance(WORDS[digit]); var v = voice(); if (v) u.voice = v;
       u.rate = 0.72; u.pitch = 0.55; u.volume = 0.9;
       var done = false, fin = function () { if (!done) { done = true; setTimeout(ok, 140); } };

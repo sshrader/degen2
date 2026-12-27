@@ -22,11 +22,18 @@ NIGHTJAR, its receivers and R-0 are fiction, and the site says so in the status 
 - **Sound** (`public/radio.js`, Web Audio, no files): shortwave hiss, a bell for each buy (pitched by wallet; a chord for whales), a crackle for each sell, the nine falling chimes when a page decodes. Off until the visitor turns it on; silent when the tab is hidden.
 - **The nightly broadcast**: a countdown in the status bar. At 03:00 UTC, everyone with the page open hears the chimes and a voice (the browser's speech) read eight five-digit groups built from that day's real numbers: the frequency, the night number since 1977, the pad %, the receiver count, three groups from the coin address and the date (the same for everyone), and a closing 00000. **replay broadcast** plays tonight's at any time.
 - **Morse from the admin**: on `/admin`, under Transmit in Morse, type a message (letters, numbers, spaces and Morse punctuation, up to 120 characters), hear it first, and transmit. Every open receiver keys it out within a poll or two: a 700 Hz tone for anyone with sound on, the carrier pulsing on the band, the HUD showing MORSE, and the dots and dashes printing in the terminal with the letters decoding under them. Visitors who arrive within 15 minutes of it being sent hear it too, and the `morse` command replays the latest (`morse <text>` lets a visitor practise their own, heard only by them). Clear message stops it playing for anyone new. Kept per network in `DATA_DIR/morse-<network>.json`.
+- **Station interruptions** (`public/interrupt.js`): the screen cuts to NIGHTJAR's own test pattern (amber and cyan bars, a station card with the UTC time, a reticle, a rolling tracking band and static), an alert tone of the station's own plays (deliberately not the real emergency alert tones), and a crawl runs along the bottom while the flat voice reads it; then it drops back to the band. Send one from `/admin` under Interrupt the station (presets included); every open receiver plays it within a poll, and visitors arriving within 15 minutes see it too. The page also interrupts itself on big moments: a page decoding, graduation (plain voice), a strong buy or heavy sell of 5 SOL or more (each at most once every 10 minutes per visitor), and holder milestones (100, 250, 500, 1,000, 2,500, 5,000, 10,000 receivers). Esc or Back to the band closes it.
+- **Record a clip** (`public/clip.js`): ten seconds of the live band with the HUD, the floating trade amounts, a REC badge and a watermark with the site's address and ticker, plus the station's sound if it is on. MP4 where the browser can (Chrome on Windows and Mac, Safari; X needs MP4 with AAC sound), WebM otherwise. Then download, share from a phone, or open a post on X. If a browser can only record the sound in a format X may refuse, the clip window offers Record without sound.
+- **Read aloud**: every open transmission has a read aloud button that reads it in the flat voice.
+- **Listening now**: the receiver view shows how many tabs have the site open (counted from a random id each tab sends with its poll; nothing else is kept).
+- **The nightly word**: the three groups before 00000 in each broadcast hide that night's word (letter pairs, 01 = A ... 26 = Z, padded with 00, then a check digit). `solve <word>` earns the Codebreaker badge and a share card. A faint intercept and `solve` itself drop the hint.
+- **Faint intercepts**: every few minutes, while someone keeps the receiver open and nothing else is happening, a fragment of the story drifts into the terminal. More unlock as pages decode.
+- **10-minute warning** before 03:00, and since graduation the broadcast ends with one line in plain voice.
 - **Find your frequency**: `freq <wallet>` shows where a holder's wallet sits on the band and marks it in cyan; their buys rise there. Saved on that device only.
 - **Instruments**: the one-time pad (digit groups that decode with the curve), the pages list, and the array (receivers; each buy sends a radio ring out from the mast).
 - **Transmissions**: open ones in full, the next one decrypting letter by letter as the curve approaches it (never more than 75%, and the server never sends the hidden letters), the rest encrypted.
 - **Dock**: decode status (price, curve, safety scan, live pages and static), transmissions, replay broadcast, catch signals (arcade game with leaderboard), brute-force a page (real SHA-256 proof-of-work in the browser), receivers (leaderboards and badges), **launch a coin** (the public launcher), and the coin's ticker (contract address and trade link).
-- **Terminal**: `help`, `status`, `logs`, `listen`, `broadcast`, `morse`, `freq`, `whoami`, `ca`, `price`, `scan`, `tape`, `launch`, `about`, `run`.
+- **Terminal**: `help`, `status`, `logs`, `listen`, `broadcast`, `morse`, `solve`, `freq`, `whoami`, `ca`, `price`, `scan`, `tape`, `launch`, `about`, `run`.
 - **Share cards**: `/og.png` is the link preview (NIGHTJAR, a waveform, and the decode % once the coin is live); game scores share as their own cards.
 
 Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own: the view shows still frames that update on each trade. Without WebGL the 2D instruments carry on.
@@ -47,6 +54,15 @@ Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own:
 | `PLATFORM_WALLET` | receives the platform share of pump.fun creator fees; defaults to `C8BdBLW1GdnCR86nSpcfRMbshvHqwKq9qSTTdSn71AeV` |
 | `PUMP_PLATFORM_BPS` | that share in basis points, default 100 (1% of creator fees), at most 1000 |
 | `PUBLIC_LAUNCH` | `off` turns off the public launcher at `/launch`. On by default |
+| `INTERRUPTS` | `off` turns every station interruption off (yours and automatic) |
+| `AUTO_INTERRUPTS` | `off` stops the automatic ones (page decoded, graduation, strong buy, heavy sell, holder milestones); yours still play |
+| `CLIPS` | `off` hides record a clip |
+| `VOICE` | `off` silences the spoken voice (broadcast numbers become tones, interruptions and read aloud go quiet) |
+| `SOUND` | `off` removes sound from the site entirely |
+| `BROADCAST` | `off` stops the nightly 03:00 broadcast, its countdown and the replay button |
+| `MORSE` | `off` stops Morse messages from playing |
+| `LISTENERS` | `off` hides the listening-now count |
+| `AMBIENT` | `off` stops the faint intercepts in the terminal |
 | `PINATA_JWT` | a Pinata API key (JWT) that can write files. When set, the coin image and metadata are pinned as **public** IPFS files and the coin's on-chain link points there, so it never depends on this server. Unset: kept in `DATA_DIR` and served from here |
 | `PINATA_GATEWAY` | optional IPFS host for those links, e.g. `yourname.mypinata.cloud`. Default `ipfs.io` |
 | `DATA_DIR` | where data is kept (`/data` if present) |

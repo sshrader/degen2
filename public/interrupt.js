@@ -144,10 +144,11 @@
   document.addEventListener('mf:wire', function (e) {
     if (!F.autoInterrupts || Date.now() - loadedAt < 30000) return; // the opening run replays old trades; skip those
     var d = e.detail || {}, t = d.t || {}, v = +t.sol || 0;
-    if (d.kind === 'whale' && v >= 5 && !throttled('intr-whale', 10 * 60000))
-      push({ head: 'STRONG SIGNAL', text: 'A STRONG SIGNAL ON 6.977. RECEIVER ' + String(t.wallet || '').toUpperCase() + ' JUST SENT ' + amt(v) + ' SOL. THE PAD IS ' + pct() + '% DECODED.' });
-    if (d.kind === 'sell' && v >= 5 && !throttled('intr-dump', 10 * 60000))
-      push({ head: 'INTERFERENCE', text: 'HEAVY INTERFERENCE ON 6.977. ' + amt(v) + ' SOL OF STATIC. RECEIVERS, HOLD POSITION. NIGHTJAR IS STILL READING.' });
+    // A short pause first, so the peak or the static is seen on the band before the station cuts in.
+    if (d.kind === 'whale' && v >= 5 && !throttled('intr-whale', 10 * 60000)) setTimeout(function () {
+      push({ head: 'STRONG SIGNAL', text: 'A STRONG SIGNAL ON 6.977. RECEIVER ' + String(t.wallet || '').toUpperCase() + ' JUST SENT ' + amt(v) + ' SOL. THE PAD IS ' + pct() + '% DECODED.' }); }, 2600);
+    if (d.kind === 'sell' && v >= 5 && !throttled('intr-dump', 10 * 60000)) setTimeout(function () {
+      push({ head: 'INTERFERENCE', text: 'HEAVY INTERFERENCE ON 6.977. ' + amt(v) + ' SOL OF STATIC. RECEIVERS, HOLD POSITION. NIGHTJAR IS STILL READING.' }); }, 2600);
   });
   function hook() { if (window.MF_LIVE) window.MF_LIVE.on(onData); }
   window.addEventListener('load', hook);
