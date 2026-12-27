@@ -274,6 +274,8 @@
     });
     document.addEventListener('mf:cipher', function (e) { var d = e.detail || {}; S.cipher = Math.max(0, Math.min(100, +d.pct || 0)); S.idle = !!d.idle; settle(10); });
     document.addEventListener('mf:level', function () { S.flash = 1; shake = 0.5; settle(20); });
+    // Static from a background transmission: on the band only, not counted as a trade.
+    document.addEventListener('nj:static', function () { addBurst('sell', { sol: 3 }); settle(20); });
     document.addEventListener('nj:bcast', function (e) { var d = e.detail || {}; S.bcast = d.on ? 1 : 0; S.mode = d.mode || ''; S.digit = d.digit == null ? -1 : d.digit; if (d.digit != null && d.digit >= 0) S.energy = Math.min(1, S.energy + 0.5); wake(); });
 
     /* the loop: only while the view can be seen */

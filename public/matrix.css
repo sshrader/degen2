@@ -517,3 +517,8 @@ summary { cursor: pointer; color: var(--ph); }
 .log .sharebox { margin: 4px 0 8px; }
 .log .sharebox .row { gap: 8px; }
 .log .amb { color: #8fb7c4; font-style: italic; text-shadow: 0 0 6px rgba(127, 231, 255,.25); }
+.admin label.inline { display: inline-flex; align-items: center; gap: 8px; }
+.admin label.inline select { width: auto; }
+.seg button.on { background: var(--ph); color: var(--tube); }
+.seg #airon, .seg #airoff { background: transparent; color: var(--ph); border: 1px solid var(--ph-dim); box-shadow: none; }
+.seg #airon.on, .seg #airoff.on { background: var(--ph); color: var(--tube); box-shadow: var(--glow); }

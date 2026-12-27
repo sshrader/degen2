@@ -294,9 +294,24 @@ function adminBcast(req, res) {
   signal('broadcast');
   send(res, 200, Object.assign({ ok: true }, m));
 }
+// ---- Background transmissions: switched on from /admin; each open receiver then plays a random short transmission
+// every few minutes between broadcasts. Saved per network; BACKGROUND=off in Railway overrides it. ----
+const airFile = (c) => path.join(DATA_DIR, 'airplay-' + c.cluster + '.json');
+function loadAir(c) { try { const a = JSON.parse(fs.readFileSync(airFile(c), 'utf8')); return { on: !!a.on, every: a.every }; } catch (e) { return { on: false, every: 5 }; } }
+async function adminAir(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 1024); if (!body) return;
+  const every = Number(body.every);
+  if (![2, 5, 10, 15, 30].includes(every)) return send(res, 400, { error: 'Choose every 2, 5, 10, 15 or 30 minutes.' });
+  const a = { on: !!body.on, every, at: Date.now() };
+  fs.writeFileSync(airFile(cfg()), JSON.stringify(a));
+  console.log('Background transmissions ' + (a.on ? 'on, every ~' + every + ' min' : 'off'));
+  signal('airplay');
+  send(res, 200, Object.assign({ ok: true }, a));
+}
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
 const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
-const features = () => ({ listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
+const features = () => ({ background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
 // Listening now: each open tab sends a random id with its poll; tabs seen in the last 45 seconds are counted.
 // Nothing about the visitor is kept beyond that id and the time.
 const listeners = new Map();
@@ -310,7 +325,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f, listening: f.listeners ? nowListening : null, bcastNow: f.broadcast ? loadBcast(c) : null })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f, listening: f.listeners ? nowListening : null, bcastNow: f.broadcast ? loadBcast(c) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -384,7 +399,7 @@ function adminState(req, res) {
   send(res, 200, {
     cluster: c.cluster, maxBuy: c.maxBuy, program: chain.PROGRAMS[c.cluster], platformId: platformFor(c), ownPlatform: !!c.platformId,
     pump: c.pump, devnetProxy: c.cluster === 'devnet' && !!devnetRpc(), tokenCa: c.tokenCa || null, rows: sessions.concat(rows),
-    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(),
+    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(), airplay: loadAir(c),
   });
 }
 
@@ -756,6 +771,7 @@ const ROUTES = {
   'POST /api/admin/morse': adminMorse,
   'POST /api/admin/interrupt': adminInterrupt,
   'POST /api/admin/broadcast': adminBcast,
+  'POST /api/admin/airplay': adminAir,
 };
 const server = http.createServer(async (req, res) => {
   try {

@@ -64,6 +64,7 @@
     if ($('afterhint')) $('afterhint').textContent = main ? 'Opens a new tab when the coin is live' : 'Mainnet only: GMGN and Padre do not list devnet coins';
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
+    if (st.airplay) { airSet(!!st.airplay.on); if ($('airevery')) $('airevery').value = String(st.airplay.every || 5); airNow(st.airplay, st.features); }
     iNow(st.interrupt); if ($('iauto') && st.features) $('iauto').textContent = st.features.interrupts === false ? 'off (INTERRUPTS=off)' : st.features.autoInterrupts ? 'on' : 'off';
     $('platid').textContent = st.ownPlatform ? st.platformId : 'not set, using Raydium\'s platform';
     drawVenue();
@@ -136,6 +137,25 @@
     post('/api/admin/morse', { text: '' }).then(function (r) { if (r.ok) { say('mmsg', 'Cleared. Nothing new will play.', 'ok'); mNow(null); } else say('mmsg', r.json.error || 'Failed.', 'err'); });
   });
   mDraw();
+
+  /* ---------- background transmissions ---------- */
+  var airOn = false;
+  function airSet(onNow) { airOn = onNow; if ($('airon')) { $('airon').setAttribute('aria-pressed', onNow ? 'true' : 'false'); $('airoff').setAttribute('aria-pressed', onNow ? 'false' : 'true'); $('airon').classList.toggle('on', onNow); $('airoff').classList.toggle('on', !onNow); } }
+  function airNow(a, feats) {
+    if (!$('airnow')) return;
+    if (feats && feats.background === false) { $('airnow').textContent = 'Now: off in Railway (BACKGROUND=off). Remove that variable to use this.'; return; }
+    $('airnow').textContent = a && a.on ? 'Now: on, about every ' + a.every + ' minutes on each open receiver.' : 'Now: off.';
+  }
+  on('airon', 'click', function () { airSet(true); });
+  on('airoff', 'click', function () { airSet(false); });
+  on('airsave', 'click', function () {
+    $('airsave').disabled = true;
+    post('/api/admin/airplay', { on: airOn, every: +$('airevery').value }).then(function (r) {
+      $('airsave').disabled = false;
+      if (r.ok) { say('airmsg', r.json.on ? 'On. Open receivers start within about 20 seconds.' : 'Off.', 'ok'); airNow(r.json, st && st.features); }
+      else say('airmsg', r.json.error || 'Failed.', 'err');
+    });
+  });
 
   /* ---------- interruptions ---------- */
   function iNow(m) { if ($('inow')) $('inow').textContent = m && m.text ? 'Last interruption: ' + m.text + '  (sent ' + new Date(m.at).toLocaleString() + ')' : 'Last interruption: none.'; }

@@ -222,11 +222,11 @@
     0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.',
     '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--', '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...', ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-', '"': '.-..-.', '$': '...-..-', '@': '.--.-.' };
   var DOT = 60, GAP = 1.1; // about 20 words per minute; gaps between letters and words a little wider so it is easier to follow
-  function tone(ms) {
+  function tone(ms, vol, hz) {
     if (!ctx) return;
-    var t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 700;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22, t + 0.006); g.gain.setValueAtTime(0.22, t + ms / 1000 - 0.006); g.gain.linearRampToValueAtTime(0, t + ms / 1000);
+    var v = vol || 0.22, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = hz || 700;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.setValueAtTime(v, t + ms / 1000 - 0.006); g.gain.linearRampToValueAtTime(0, t + ms / 1000);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + ms / 1000 + 0.02);
   }
   function emitKey(down) { try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: true, digit: down ? 1 : -1, mode: 'morse' } })); } catch (e) { /* fine */ } }
@@ -237,10 +237,10 @@
     reading = true;
     var audible = on, restore = false;
     if (opts.force && !on && build()) { if (ctx.state === 'suspended') ctx.resume(); fade(0.6, 0.2); on = true; audible = true; restore = true; }
-    var term = window.NJ_TERM;
-    if (term) term.out(opts.local ? 'local practice: morse' : 'NIGHTJAR  6.977 MHz  incoming morse' + (opts.at ? '  ' + new Date(opts.at).toISOString().slice(11, 16) + ' UTC' : ''), opts.local ? 'h' : 'big alert');
-    if (!audible && !opts.local && window.MF_APPS) window.MF_APPS.kit.toast('NIGHTJAR is keying a message. Turn sound on to hear it.');
-    var codeLine = term ? term.out('', 'h mc') : null, textLine = term ? term.out('', 'bc') : null, codeSoFar = '', textSoFar = '';
+    var term = window.NJ_TERM, bg = !!opts.background;
+    if (term && !bg) term.out(opts.local ? 'local practice: morse' : 'NIGHTJAR  6.977 MHz  incoming morse' + (opts.at ? '  ' + new Date(opts.at).toISOString().slice(11, 16) + ' UTC' : ''), opts.local ? 'h' : 'big alert');
+    if (!audible && !opts.local && !bg && window.MF_APPS) window.MF_APPS.kit.toast('NIGHTJAR is keying a message. Turn sound on to hear it.');
+    var codeLine = term ? term.out(bg ? '~ ' : '', bg ? 'amb' : 'h mc') : null, textLine = term && !bg ? term.out('', 'bc') : null, codeSoFar = bg ? '~ faint morse: ' : '', textSoFar = '';
     function show() {
       if (codeLine) codeLine.textContent = codeSoFar; if (textLine) textLine.textContent = textSoFar + '\u2588';
       if (codeLine) codeLine.parentNode.scrollTop = codeLine.parentNode.scrollHeight;
@@ -252,7 +252,7 @@
       var code = MORSE[ch]; if (!code) continue;
       for (var k = 0; k < code.length; k++) {
         var len = code[k] === '.' ? DOT : DOT * 3;
-        emitKey(true); if (audible) tone(len);
+        emitKey(true); if (audible) tone(len, bg ? 0.08 : 0.22, bg ? 640 : 700);
         codeSoFar += code[k]; show();
         await wait(len); emitKey(false); await wait(DOT);
       }
@@ -260,7 +260,8 @@
       await wait(DOT * 3 * GAP);
     }
     if (textLine) textLine.textContent = textSoFar;
-    if (term) term.out(opts.local ? 'end of practice.' : 'end of message. type morse to hear it again.', 'd');
+    if (bg && codeLine) codeLine.textContent = codeSoFar + '  (' + text + ')';
+    if (term && !bg) term.out(opts.local ? 'end of practice.' : 'end of message. type morse to hear it again.', 'd');
     try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: false, digit: null } })); } catch (e) { /* fine */ }
     if (restore) { on = false; fade(0, 1); setBtn(); }
     reading = false;
@@ -286,7 +287,70 @@
   setInterval(tick, 1000); tick();
   if (window.speechSynthesis) { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = function () { window.speechSynthesis.getVoices(); }; }
 
+  /* ---------- background transmissions: switched on from /admin, random and short, between broadcasts ---------- */
+  var AIR = { on: false, every: 5 }, airTimer = 0;
+  var AIR_MORSE = ['CQ CQ DE NJ', 'LEDGER OPEN', 'R10 STAND BY', 'THE BUOY HOLDS', '52N 31W', 'QRV 6977', 'BALANCE', 'NJ NJ NJ', 'HOLD POSITION', 'TAPES SAFE'];
+  var AIR_LINES = ['Receivers, hold position.', 'This is Nightjar. Stand by.', 'The ledger is open.', 'Ten receivers. One array.', 'Do not adjust your receiver.',
+    'Six. Nine. Seven. Seven. Stand by.', 'The swell is charging the batteries.', 'Every entry is kept.', 'Receiver ten, acknowledge.', 'Nothing on land could keep it.'];
+  var PHONETIC = { A: 'Alfa', B: 'Bravo', C: 'Charlie', D: 'Delta', E: 'Echo', F: 'Foxtrot', G: 'Golf', H: 'Hotel', I: 'India', J: 'Juliett', K: 'Kilo', L: 'Lima', M: 'Mike', N: 'November', O: 'Oscar', P: 'Papa', Q: 'Quebec', R: 'Romeo', S: 'Sierra', T: 'Tango', U: 'Uniform', V: 'Victor', W: 'Whiskey', X: 'X-ray', Y: 'Yankee', Z: 'Zulu' };
+  var AIR_CALLS = ['NJ', 'NJX', 'RZ', 'NJR', 'TEN'];
+  function pickA(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function airIdle() {
+    var intro = $('intro'), intr = $('intr');
+    return !reading && !document.hidden && !(intro && !intro.hidden) && !(intr && !intr.hidden) && !(window.NJ_TERM && window.NJ_TERM.running());
+  }
+  async function airOnce() {
+    var term = window.NJ_TERM, kind = pickA(['numbers', 'numbers', 'morse', 'morse', 'voice', 'phonetic', 'static']);
+    if (kind === 'morse') { await morse(pickA(AIR_MORSE), { background: true }); return; }
+    reading = true; emit(true, -1);
+    try {
+      if (kind === 'numbers') {
+        var g = []; for (var i = 0; i < 3; i++) g.push(p5(Math.floor(Math.random() * 100000)));
+        var line = term ? term.out('~ between broadcasts, on 6.977: ', 'amb') : null, shown = '~ between broadcasts, on 6.977: ';
+        if (on && ctx) { bell(SCALE[9], 0, 0.1, 1.2); bell(SCALE[8], ctx.currentTime + 0.3, 0.1, 1.2); bell(SCALE[7], ctx.currentTime + 0.6, 0.1, 1.4); await wait(1400); }
+        for (var j = 0; j < g.length; j++) {
+          for (var k = 0; k < 5; k++) { emit(true, +g[j][k]); shown += g[j][k]; if (line) line.textContent = shown; if (on) await say(+g[j][k]); else await wait(300); emit(true, -1); }
+          shown += ' '; await wait(on ? 500 : 250);
+        }
+      } else if (kind === 'voice') {
+        var l = pickA(AIR_LINES);
+        if (term) term.out('~ a voice on 6.977: "' + l + '"', 'amb');
+        if (on && ctx) { bell(SCALE[5], 0, 0.1, 1.4); await wait(700); }
+        emit(true, 1); await speak(l, F.voice !== false); emit(true, -1);
+      } else if (kind === 'phonetic') {
+        var call = pickA(AIR_CALLS), words = call.split('').map(function (c) { return PHONETIC[c]; });
+        if (term) term.out('~ a call sign on 6.977: ' + words.join(' ').toUpperCase(), 'amb');
+        for (var w = 0; w < words.length; w++) { emit(true, 1); await speak(words[w], F.voice !== false); emit(true, -1); await wait(250); }
+      } else {
+        if (term) term.out('~ the carrier drifted to 6.976 and back. static for a moment.', 'amb');
+        if (on && ctx) crackle(4);
+        try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
+        await wait(1500);
+      }
+    } finally { emit(false, null); reading = false; }
+  }
+  function airSchedule() {
+    clearTimeout(airTimer);
+    if (!AIR.on || F.background === false) return;
+    var mins = AIR.every * (0.6 + Math.random() * 0.8);
+    airTimer = setTimeout(function () {
+      if (AIR.on && airIdle()) airOnce().then(airSchedule, airSchedule);
+      else { airTimer = setTimeout(airSchedule, 20000); }
+    }, mins * 60000);
+  }
+  function airFromData(d) {
+    if (!d || !d.airplay) return;
+    var next = { on: !!d.airplay.on && !(d.features && d.features.background === false), every: d.airplay.every || 5 };
+    if (next.on === AIR.on && next.every === AIR.every) return;
+    var wasOff = !AIR.on; AIR = next;
+    // Just switched on: the first one comes soon, so it is clear it worked.
+    if (AIR.on && wasOff) { clearTimeout(airTimer); airTimer = setTimeout(function () { if (airIdle()) airOnce().then(airSchedule, airSchedule); else airSchedule(); }, 8000 + Math.random() * 12000); }
+    else airSchedule();
+  }
+  window.addEventListener('load', function () { if (window.MF_LIVE) window.MF_LIVE.on(airFromData); });
+
   window.NJ_RADIO = {
+    background: function () { return AIR; }, airOnce: function () { return airOnce(); },
     enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
     broadcast: broadcast, groups: groups, word: word, morse: morse, busy: function () { return reading; },
     alarm: alarm, speak: speak, hush: hush, release: function (restore) { if (restore) { on = false; fade(0, 0.8); setBtn(); } },

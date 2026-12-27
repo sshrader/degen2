@@ -529,7 +529,7 @@
     setTimeout(ambient, (150 + rnd(150)) * 1000);
   }
   setTimeout(ambient, 75000);
-  window.NJ_TERM = { out: out, packetLine: packetLine, data: function () { return D; }, receiver: function () { return op; } };
+  window.NJ_TERM = { out: out, packetLine: packetLine, data: function () { return D; }, receiver: function () { return op; }, running: function () { return running; } };
 
   /* ---------- commands ---------- */
   var history = [], hi = 0;

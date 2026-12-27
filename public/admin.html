@@ -64,6 +64,17 @@
       </section>
 
       <section class="panel">
+        <h2>Background transmissions</h2>
+        <p class="d">While these are on, every open receiver plays a random short transmission between broadcasts: a few stray number groups, a phrase in Morse, a single spoken line, a call sign in the phonetic alphabet, or a burst of static. They are quieter than the real broadcast, move the band, and only make sound for visitors who turned sound on.</p>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Background transmissions"><button type="button" id="airon" aria-pressed="false">On</button><button type="button" id="airoff" aria-pressed="true">Off</button></div>
+          <label class="inline">About every <select id="airevery"><option value="2">2 minutes</option><option value="5" selected>5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
+          <button type="button" id="airsave">Save</button><span class="msg" id="airmsg" role="status"></span>
+        </div>
+        <p class="d" id="airnow">Now: off.</p>
+      </section>
+
+      <section class="panel">
         <h2>Interrupt the station</h2>
         <p class="d">Every open receiver cuts to NIGHTJAR's test pattern within a few seconds: an alert tone, your message crawling along the bottom, and the flat voice reading it for anyone with sound on. Visitors who arrive within 15 minutes see it too. Up to 200 characters, plain text.</p>
         <label class="wide">Message<textarea id="itext" maxlength="200" rows="2" placeholder="THE BUOY HAS MOVED. RECEIVERS, CHECK YOUR POSITION."></textarea></label>

@@ -245,6 +245,17 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   const bn = await post('/api/admin/broadcast', {});
   check('broadcast now reaches every receiver', bn.status === 200 && (await (await fetch(base + '/api/live')).json()).bcastNow.id === bn.json.id);
 
+  // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
+  check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
+  check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);
+  const ap = await post('/api/admin/airplay', { on: true, every: 2 });
+  const apl = await (await fetch(base + '/api/live')).json();
+  check('every receiver reads the background setting', ap.status === 200 && apl.airplay.on === true && apl.airplay.every === 2);
+  process.env.BACKGROUND = 'off';
+  check('BACKGROUND=off overrides it', (await (await fetch(base + '/api/live')).json()).airplay.on === false);
+  delete process.env.BACKGROUND;
+  await post('/api/admin/airplay', { on: false, every: 5 });
+
   // Leaderboard.
   const sc = async (body) => post('/api/scores', body, { admin: false });
   check('a good score is posted', (await sc({ game: 'snipe', name: 'neo', score: 1200 })).json.rank === 1);
