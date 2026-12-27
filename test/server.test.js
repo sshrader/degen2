@@ -273,6 +273,16 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('RECORDINGS=off hides them', (await (await fetch(base + '/api/live')).json()).recording === null);
   delete process.env.RECORDINGS;
 
+  // Pre-launch: a countdown and frequent recordings until the go-live time.
+  check('pre-launch needs the admin token', (await post('/api/admin/prelaunch', { until: Date.now() + 3600000, every: 2 }, { admin: false })).status === 401);
+  check('pre-launch refuses a time in the past', (await post('/api/admin/prelaunch', { until: Date.now() - 1000, every: 2 })).status === 400);
+  check('pre-launch refuses odd intervals', (await post('/api/admin/prelaunch', { until: Date.now() + 3600000, every: 4 })).status === 400);
+  await post('/api/admin/prelaunch', { until: Date.now() + 3600000, every: 2 });
+  const prl = (await (await fetch(base + '/api/live')).json()).prelaunch;
+  check('every receiver gets the countdown', prl && prl.every === 2 && prl.left > 3500000 && prl.left <= 3600000);
+  await post('/api/admin/prelaunch', { clear: true });
+  check('ending pre-launch clears it', (await (await fetch(base + '/api/live')).json()).prelaunch === null);
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

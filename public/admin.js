@@ -64,6 +64,7 @@
     if ($('afterhint')) $('afterhint').textContent = main ? 'Opens a new tab when the coin is live' : 'Mainnet only: GMGN and Padre do not list devnet coins';
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
+    preNow(st.prelaunch); if (st.prelaunch && $('pevery')) $('pevery').value = String(st.prelaunch.every);
     if (st.airplay) { airSet(!!st.airplay.on); if ($('airevery')) $('airevery').value = String(st.airplay.every || 5); airNow(st.airplay, st.features); }
     iNow(st.interrupt); if ($('iauto') && st.features) $('iauto').textContent = st.features.interrupts === false ? 'off (INTERRUPTS=off)' : st.features.autoInterrupts ? 'on' : 'off';
     $('platid').textContent = st.ownPlatform ? st.platformId : 'not set, using Raydium\'s platform';
@@ -137,6 +138,26 @@
     post('/api/admin/morse', { text: '' }).then(function (r) { if (r.ok) { say('mmsg', 'Cleared. Nothing new will play.', 'ok'); mNow(null); } else say('mmsg', r.json.error || 'Failed.', 'err'); });
   });
   mDraw();
+
+  /* ---------- pre-launch ---------- */
+  function preNow(p) {
+    if (!$('pnow')) return;
+    if (!p || p.left <= 0) { $('pnow').textContent = 'Now: off.'; return; }
+    var m = Math.round(p.left / 60000), h = Math.floor(m / 60);
+    $('pnow').textContent = 'Now: counting down to ' + new Date(p.until).toLocaleString() + ' (in ' + (h ? h + 'h ' : '') + (m % 60) + 'm), recordings about every ' + p.every + (p.every === 1 ? ' minute.' : ' minutes.');
+  }
+  (function () { var d = new Date(Date.now() + 3 * 3600000); d.setMinutes(0, 0, 0); var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); if ($('pwhen')) $('pwhen').value = z.toISOString().slice(0, 16); })();
+  on('pstart', 'click', function () {
+    var v = $('pwhen').value; if (!v) { say('pmsg', 'Pick a go-live time.', 'err'); return; }
+    $('pstart').disabled = true;
+    post('/api/admin/prelaunch', { until: new Date(v).getTime(), every: +$('pevery').value }).then(function (r) {
+      $('pstart').disabled = false;
+      if (r.ok) { say('pmsg', 'Pre-launch on. Open receivers start counting down within a few seconds.', 'ok'); preNow(r.json.prelaunch); } else say('pmsg', r.json.error || 'Failed.', 'err');
+    });
+  });
+  on('pclear', 'click', function () {
+    post('/api/admin/prelaunch', { clear: true }).then(function (r) { say('pmsg', r.ok ? 'Pre-launch ended.' : (r.json.error || 'Failed.'), r.ok ? 'ok' : 'err'); if (r.ok) preNow(null); });
+  });
 
   /* ---------- damaged recordings ---------- */
   on('rnow', 'click', function () {

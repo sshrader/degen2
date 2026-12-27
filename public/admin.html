@@ -64,6 +64,17 @@
       </section>
 
       <section class="panel">
+        <h2>Pre-launch</h2>
+        <p class="d">Before you go live, every open receiver counts down to the go-live time and plays damaged recordings more often. At go-live, every receiver that is counting down gets a burst of static and the station announces itself on screen. Then recordings go back to every 4 to 8 minutes.</p>
+        <div class="row">
+          <label class="inline">Go live at <input type="datetime-local" id="pwhen"></label>
+          <label class="inline">Recordings about every <select id="pevery"><option value="1">1 minute</option><option value="2" selected>2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option></select></label>
+        </div>
+        <div class="row"><button type="button" id="pstart">Start pre-launch</button><button type="button" class="ghost warn" id="pclear">End pre-launch</button><span class="msg" id="pmsg" role="status"></span></div>
+        <p class="d" id="pnow">Now: off.</p>
+      </section>
+
+      <section class="panel">
         <h2>Damaged recordings</h2>
         <p class="d">Worn voice tapes that play from one of the towers, with the transcript typing out in the terminal. They already surface on their own on every open receiver (the first about a minute after the page opens, then every 4 to 8 minutes); this plays one for everyone right now. Visitors only hear them with sound on, but everyone sees the transcript.</p>
         <div class="row">

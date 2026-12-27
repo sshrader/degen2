@@ -83,6 +83,7 @@
     // The admin pressed Play a recording: play that tape once per id, if it was pressed in the last 5 minutes.
     var rc = d.recording;
     if (rc && rc.id && rc.id > store.get('recNow', 0)) { store.set('recNow', rc.id); if ((rc.age != null ? rc.age : Date.now() - rc.at) < 300000 && F.recordings !== false) whenQuiet(function () { tape(rc.n - 1); }, 1200); }
+    applyPre(d.prelaunch);
     recStart();
     var b = $('snd'); if (b) b.hidden = F.sound === false;
     var r = $('replay'); if (r) r.hidden = F.broadcast === false;
@@ -346,16 +347,35 @@
     setTimeout(go, delay || 0);
   }
   // Recordings also surface on their own: the first about a minute after the page opens, then every 4 to 8 minutes.
-  var recTimer = null;
-  function recStart() {
-    if (recTimer || F.recordings === false) return;
-    var next = function (ms) { recTimer = setTimeout(function () {
+  // Before go-live (pre-launch, set in /admin) they come every 1 to 5 minutes, and the first within about 20 seconds.
+  var recTimer = null, PRE = null, preDeadline = 0, wentLive = false;
+  function recGap() { return PRE ? PRE.every * (0.7 + Math.random() * 0.6) * 60000 : (4 + Math.random() * 4) * 60000; }
+  function recNext(ms) {
+    clearTimeout(recTimer);
+    recTimer = setTimeout(function () {
       if (F.recordings === false) { recTimer = null; return; }
-      if (airIdle()) tape(null, { background: true }).then(function () { next((4 + Math.random() * 4) * 60000); }, function () { next(240000); });
-      else next(20000);
-    }, ms); };
-    next((40 + Math.random() * 40) * 1000);
+      if (airIdle()) tape(null, { background: !PRE }).then(function () { recNext(recGap()); }, function () { recNext(240000); });
+      else recNext(15000);
+    }, ms);
   }
+  function recStart() { if (recTimer || F.recordings === false) return; recNext(PRE ? (10 + Math.random() * 15) * 1000 : (40 + Math.random() * 40) * 1000); }
+  function applyPre(p) {
+    var was = !!PRE;
+    PRE = p && p.left > 0 ? p : null;
+    preDeadline = PRE ? Date.now() + PRE.left : 0;
+    window.NJ_PRE = PRE ? { deadline: preDeadline, every: PRE.every } : null;
+    if (PRE && !was) { wentLive = false; recNext((10 + Math.random() * 15) * 1000); }
+    if (p && p.left <= 0 && p.left > -60000 && !wentLive && was) goLive();
+  }
+  // Go-live, on every receiver that was counting down: static, then the station announces itself.
+  function goLive() {
+    wentLive = true; window.NJ_PRE = null;
+    if (on && ctx) crackle(5);
+    try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
+    if (window.NJ_TERM) window.NJ_TERM.out('~ the carrier is back. NIGHTJAR is on air.', 'big');
+    if (window.NJ_INTERRUPT) setTimeout(function () { window.NJ_INTERRUPT.show('NIGHTJAR IS ON AIR. ALL RECEIVERS, TUNE TO 6.977.', 'THE CARRIER IS BACK'); }, 1800);
+  }
+  setInterval(function () { if (preDeadline && !wentLive && Date.now() >= preDeadline) { PRE = null; preDeadline = 0; goLive(); } }, 1000);
 
   async function airOnce() {
     var term = window.NJ_TERM, kind = pickA(['tape', 'tape', 'tape', 'numbers', 'numbers', 'morse', 'morse', 'voice', 'phonetic', 'static']);
