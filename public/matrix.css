@@ -522,3 +522,23 @@ summary { cursor: pointer; color: var(--ph); }
 .seg button.on { background: var(--ph); color: var(--tube); }
 .seg #airon, .seg #airoff { background: transparent; color: var(--ph); border: 1px solid var(--ph-dim); box-shadow: none; }
 .seg #airon.on, .seg #airoff.on { background: var(--ph); color: var(--tube); box-shadow: var(--glow); }
+.vgain { grid-column: 1; grid-row: 2; align-self: start; margin-top: 34px; color: var(--ph); font-size: 17px; }
+.vmasts span { position: absolute; left: 0; top: 0; font: 14px/1 var(--disp); color: var(--ph-dim); padding: 1px 4px; white-space: nowrap; will-change: transform; }
+.vmasts span.f { color: var(--ph-hot); font-size: 15px; text-shadow: var(--glow); }
+.vmasts span.lit { color: #fff; text-shadow: 0 0 10px rgba(255, 230, 191,.9); }
+@media (max-width: 860px) { .vgain { margin-top: 28px; font-size: 14px; } .vmasts span { font-size: 12px; } }
+.antsum { font: 20px/1.3 var(--disp); color: var(--ph); }
+.antsum b { color: var(--ph-hot); text-shadow: var(--glow); font-weight: normal; }
+.anttbl { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 14px; }
+.anttbl th { text-align: left; font-weight: normal; color: var(--ph-dim); border-bottom: 1px solid var(--ph-faint); padding: 4px 8px; }
+.anttbl td { padding: 6px 8px; border-bottom: 1px solid var(--ph-faint); color: var(--ph); white-space: nowrap; }
+.anttbl td.id { color: var(--ph-dim); }
+.anttbl td.coin b { color: var(--ph-hot); font-weight: normal; }
+.anttbl td.coin span { color: var(--ph-dim); }
+.anttbl tr.f td { color: var(--ph-hot); }
+.anttbl tr.f td.id { color: var(--ph-hot); text-shadow: var(--glow); }
+.anttbl td.lk a { color: var(--amber); }
+.ants { overflow-x: auto; }
+@media (max-width: 860px) { .anttbl th:nth-child(3), .anttbl td:nth-child(3), .anttbl th:nth-child(6), .anttbl td:nth-child(6) { display: none; } }
+.ants a.launchbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }
+.ants a.launchbtn:hover, .ants a.launchbtn:focus-visible { background: var(--ph); color: var(--tube); }

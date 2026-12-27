@@ -24,6 +24,7 @@ NIGHTJAR, its receivers and R-0 are fiction, and the site says so in the status 
 - **Morse from the admin**: on `/admin`, under Transmit in Morse, type a message (letters, numbers, spaces and Morse punctuation, up to 120 characters), hear it first, and transmit. Every open receiver keys it out within a second (open pages keep a live stream connection, so the server tells them at once; polling is the fallback): a 700 Hz tone for anyone with sound on, the carrier pulsing on the band, the HUD showing MORSE, and the dots and dashes printing in the terminal with the letters decoding under them. Visitors who arrive within 15 minutes of it being sent hear it too, and the `morse` command replays the latest (`morse <text>` lets a visitor practise their own, heard only by them). Clear message stops it playing for anyone new. Kept per network in `DATA_DIR/morse-<network>.json`.
 - **Station interruptions** (`public/interrupt.js`): the screen cuts to NIGHTJAR's own test pattern (amber and cyan bars, a station card with the UTC time, a reticle, a rolling tracking band and static), an alert tone of the station's own plays (deliberately not the real emergency alert tones), and a crawl runs along the bottom while the flat voice reads it; then it drops back to the band. Send one from `/admin` under Interrupt the station (presets included); every open receiver plays it within a poll, and visitors arriving within 15 minutes see it too. The page also interrupts itself on big moments: a page decoding, graduation (plain voice), a strong buy or heavy sell of 5 SOL or more (each at most once every 10 minutes per visitor), and holder milestones (100, 250, 500, 1,000, 2,500, 5,000, 10,000 receivers). Esc or Back to the band closes it.
 - **Broadcast now**: on `/admin`, Play the broadcast for everyone now makes every open receiver play tonight's chimes and numbers at once (visitors arriving within 10 minutes hear it too). Handy during an X Space or a milestone.
+- **The antenna array**: the founder coin is the station. Every coin launched on the pad after it, from `/admin` or `/launch`, raises an antenna (A-01, A-02, …): a lattice mast on the horizon of the main signal view, with the founder's mast tallest behind 6.977. When an antenna's coin trades, its beacon flashes, a pulse runs along an arc to the founder, and the burst lands on the band at that coin's own frequency. Each antenna adds gain (1 for being up, up to +4 for holders, up to +2 for trades in the last 10 minutes), and the total array gain in dB lowers the noise floor and lifts the carrier. A new launch raises its mast on every open receiver within seconds. The `antennas` window and command list the founder and every antenna with holders, market cap, curve and boost. Coins launched before the founder are not part of the array. The server polls one antenna every 5 seconds, only while someone is watching, so RPC load stays flat however long the array gets.
 - **Background transmissions**: on `/admin`, switch them on and choose about every 2, 5, 10, 15 or 30 minutes. Each open receiver then plays a random short transmission between broadcasts (a few stray number groups, a phrase in Morse, a spoken line, a call sign in the phonetic alphabet, or a burst of static), quieter than the real broadcast, moving the band and printing a faint line in the terminal. Sound only for visitors who turned it on. `BACKGROUND=off` in Railway overrides the switch.
 - **Record a clip** (`public/clip.js`): ten seconds of the live band with the HUD, the floating trade amounts, a REC badge and a watermark with the site's address and ticker, plus the station's sound if it is on. MP4 where the browser can (Chrome on Windows and Mac, Safari; X needs MP4 with AAC sound), WebM otherwise. Then download, share from a phone, or open a post on X. If a browser can only record the sound in a format X may refuse, the clip window offers Record without sound.
 - **Read aloud**: every open transmission has a read aloud button that reads it in the flat voice.
@@ -50,7 +51,8 @@ Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own:
 | `RPC_URL` | private mainnet RPC, kept on the server and reached only by the admin |
 | `DEVNET_RPC_URL` | private devnet RPC (optional; the public one limits sending) |
 | `PUBLIC_URL` | the site's https address, written into coin metadata |
-| `TOKEN_CA`, `TOKEN_SYMBOL` | the coin that drives the decode. If unset, the newest coin launched from `/admin` |
+| `TOKEN_CA`, `TOKEN_SYMBOL` | the founder coin, which drives the decode. If unset, the founder is the first coin `FOUNDER_WALLET` launches, else the first coin launched from `/admin` |
+| `FOUNDER_WALLET` | the wallet whose first coin launched on the pad (from `/admin` or `/launch`) becomes the founder. Ignored when `TOKEN_CA` is set |
 | `BREACH_LEVEL` | opens story levels by hand, 0 to 9 (previews and tests). Remove it before going live |
 | `PLATFORM_ID` | your LaunchLab platform account (create it on `/admin` under Fees) |
 | `PLATFORM_WALLET` | receives the platform share of pump.fun creator fees; defaults to `C8BdBLW1GdnCR86nSpcfRMbshvHqwKq9qSTTdSn71AeV` |
@@ -63,6 +65,7 @@ Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own:
 | `SOUND` | `off` removes sound from the site entirely |
 | `BROADCAST` | `off` stops the nightly 03:00 broadcast, its countdown and the replay button |
 | `MORSE` | `off` stops Morse messages from playing |
+| `ANTENNAS` | `off` hides the antenna array |
 | `BACKGROUND` | `off` stops background transmissions even if they are switched on in `/admin` |
 | `LISTENERS` | `off` hides the listening-now count |
 | `AMBIENT` | `off` stops the faint intercepts in the terminal |
@@ -80,7 +83,7 @@ Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own:
 
 ## The live coin
 
-The coin the receiver shows (`TOKEN_CA`, else the newest coin launched from `/admin`) gets real numbers, read by the server and shared by every visitor (`live.js`, `GET /api/live`):
+The coin the receiver shows (the founder: `TOKEN_CA`, else `FOUNDER_WALLET`'s first coin, else the first coin launched from `/admin`) gets real numbers, read by the server and shared by every visitor (`live.js`, `GET /api/live`):
 
 - **Bonding curve** progress and SOL raised, for pump.fun and LaunchLab coins, read from the chain.
 - **Price, market cap, liquidity, 24h volume** from DexScreener once the coin has a pair (mainnet). Before that, price and market cap come from the curve, in SOL, or in dollars using SOL's price from Coinbase, CoinGecko or Binance.

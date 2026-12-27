@@ -558,6 +558,54 @@
     }
   };
 
+  /* =====================================================================
+     antennas: the founder and every coin launched on the pad after it
+     ===================================================================== */
+  function solAmt(v) { return v == null ? '–' : v >= 100 ? fmt(v) + ' SOL' : (+v).toFixed(v >= 10 ? 1 : 2) + ' SOL'; }
+  function when(at) { if (!at) return '–'; var d = new Date(at); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
+  APPS.antennas = {
+    title: 'antennas', sub: 'Every coin launched on this pad after the founder raises an antenna. Its trades relay to the founder and boost the station\u2019s signal.',
+    run: function (body) {
+      var box = el('div', 'ants'); body.appendChild(box);
+      function draw(d) {
+        var a = d && d.array; box.textContent = '';
+        if (!d) { box.appendChild(el('p', 'd', 'Listening for the array…')); return; }
+        if (!a) { box.appendChild(el('p', 'd', 'The antenna array is switched off on this station.')); return; }
+        if (!a.founder) { box.appendChild(el('p', 'd', 'No founder yet. The first coin launched on the pad becomes the founder, and every coin after it raises an antenna.')); return; }
+        var head = el('p', 'antsum');
+        head.appendChild(el('b', null, 'array gain +' + (a.gainDb || 0).toFixed(1) + ' dB'));
+        head.appendChild(document.createTextNode('   ' + a.count + (a.count === 1 ? ' antenna' : ' antennas') + ' relaying to the founder'));
+        box.appendChild(head);
+        var tbl = el('table', 'anttbl'), tr = el('tr');
+        ['', 'coin', 'raised', 'holders', 'market cap', 'curve', 'boost', ''].forEach(function (h) { tr.appendChild(el('th', null, h)); });
+        var thead = el('thead'); thead.appendChild(tr); tbl.appendChild(thead);
+        var tb = el('tbody');
+        function row(id, x, isF) {
+          var r = el('tr', isF ? 'f' : '');
+          r.appendChild(el('td', 'id', id));
+          var c = el('td', 'coin'); c.appendChild(el('b', null, x.symbol ? '$' + x.symbol : '(no ticker)')); if (x.name) c.appendChild(el('span', null, ' ' + x.name)); r.appendChild(c);
+          r.appendChild(el('td', null, isF && !x.at ? 'founder' : when(x.at)));
+          r.appendChild(el('td', null, x.holders == null ? '–' : fmt(x.holders)));
+          r.appendChild(el('td', null, solAmt(x.mcapSol)));
+          r.appendChild(el('td', null, isF ? '' : x.complete ? 'graduated' : x.progress == null ? '–' : (+x.progress).toFixed(0) + '%'));
+          r.appendChild(el('td', null, isF ? 'source' : '+' + (+x.gain || 1).toFixed(1)));
+          var lk = el('td', 'lk'), href = (x.links && x.links.trade) || (d.cluster === 'mainnet' ? 'https://pump.fun/coin/' + x.mint : 'https://explorer.solana.com/address/' + x.mint + '?cluster=devnet');
+          var aEl = el('a', null, 'open'); aEl.href = href; aEl.target = '_blank'; aEl.rel = 'noopener'; lk.appendChild(aEl); r.appendChild(lk);
+          tb.appendChild(r);
+        }
+        row('founder', a.founder, true);
+        a.antennas.forEach(function (x) { row(x.id, x, false); });
+        tbl.appendChild(tb); box.appendChild(tbl);
+        if (!a.count) box.appendChild(el('p', 'd', 'No antennas yet. The next coin launched on the pad raises A-01.'));
+        var go = el('a', 'launchbtn', 'launch a coin, raise an antenna'); go.href = '/launch'; var p = el('p'); p.appendChild(go); box.appendChild(p);
+      }
+      var off = window.MF_LIVE ? window.MF_LIVE.on(draw) : null;
+      if (!window.MF_LIVE) draw(null);
+      return function () { if (off) off(); };
+    }
+  };
+  document.addEventListener('nj:antenna', function (e) { var a = e.detail || {}; toast('Antenna ' + a.id + ' raised' + (a.symbol ? ': $' + a.symbol : '')); });
+
   window.MF_APPS = {
     open: open, close: close, isOpen: function () { return !!current; }, current: function () { return current; }, badge: badge,
     has: function (n) { return Object.prototype.hasOwnProperty.call(APPS, n); }, register: function (n, a) { APPS[n] = a; },

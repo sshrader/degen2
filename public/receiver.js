@@ -47,7 +47,10 @@
       var n = d.listening; e.hidden = n == null;
       if (n != null) e.textContent = n + (n === 1 ? ' receiver' : ' receivers') + ' listening now';
     });
+    window.MF_LIVE.on(function (d) { if (!d || d.array === undefined) return; arrayData = d.array; if (arrayHook) arrayHook(d.array); });
   });
+
+  var arrayData = null, arrayHook = null;
 
   /* ---------- the oscilloscope under the HUD ---------- */
   function scopeStart() {
@@ -136,6 +139,124 @@
     mark.rotation.x = -Math.PI / 2; mark.visible = false; scene.add(mark);
     var markTag = document.createElement('span'); markTag.className = 'vtag you'; markTag.hidden = true; labelBox.appendChild(markTag);
     var markBin = -1;
+
+    /* ---------- the antenna array: lattice masts on the horizon. The founder stands behind the carrier; every coin
+       launched on the pad after it raises a mast. An antenna's trades flash its beacon and relay to the founder. ---------- */
+    var masts = [], mastBox = document.createElement('div'); mastBox.className = 'vmasts'; labelBox.appendChild(mastBox);
+    var MS = 1, arcs = [], pulseQ = [], arrayReady = false, MAX_MASTS = lite ? 12 : 24, ZF = -DEPTH + 2 - 3;
+    function lattice(h, base, topW) {
+      var v = [], seg = Math.max(4, Math.round(h / 0.7));
+      function at(k, c) { var y = h * k / seg, w = base + (topW - base) * k / seg, sx = c === 0 || c === 3 ? -1 : 1, sz = c < 2 ? -1 : 1; return [sx * w / 2, y, sz * w / 2]; }
+      function ln(a, b) { v.push(a[0], a[1], a[2], b[0], b[1], b[2]); }
+      for (var k = 0; k < seg; k++) for (var c = 0; c < 4; c++) {
+        var n = (c + 1) % 4;
+        ln(at(k, c), at(k + 1, c)); ln(at(k + 1, c), at(k + 1, n));
+        if (c < 2 || !lite) ln(at(k, c), at(k + 1, n));
+      }
+      ln([0, h, 0], [0, h + h * 0.16, 0]); // the whip on top
+      ln([-topW * 0.9, h * 0.93, 0], [topW * 0.9, h * 0.93, 0]); // a crossbar of dipoles
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); return g;
+    }
+    function slot(i) { // where antenna i stands: alternating right and left of the founder, a second row behind the first
+      var row = i < 10 ? 0 : 1, j = row ? i - 10 : i, k = Math.floor(j / 2), side = j % 2 ? -1 : 1;
+      return row ? { x: side * (2.6 + k * 3.2), z: ZF - 6, s: 1 } : { x: side * (4.2 + k * 3.4), z: ZF, s: 1.25 };
+    }
+    function mastHeight(a) { return a.founder ? 7.2 : 3.4 + Math.min(2.4, ((a.gain || 1) - 1) * 0.6); }
+    function makeMast(a, i, rising) {
+      var p = a.founder ? { x: 0, z: ZF - 1.5, s: 1.3 } : slot(i), h = mastHeight(a);
+      var g = new T.Group(); g.position.set(p.x, 0, p.z); g.scale.setScalar(p.s);
+      var mat = new T.LineBasicMaterial({ color: a.founder ? '#ffb547' : '#c98b3a', transparent: true, opacity: a.founder ? 0.8 : 0.55, fog: false, depthWrite: false });
+      var body = new T.LineSegments(lattice(h, a.founder ? 1.3 : 0.8, a.founder ? 0.22 : 0.16), mat); g.add(body);
+      var bm = new T.PointsMaterial({ color: a.founder ? '#ffe6bf' : '#ff5a5a', size: a.founder ? 0.9 : 0.65, transparent: true, opacity: 1, fog: false, depthWrite: false });
+      var bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute([0, h * 1.16, 0], 3));
+      var beacon = new T.Points(bg, bm); g.add(beacon);
+      scene.add(g);
+      var tag = document.createElement('span'); tag.className = 'vmast' + (a.founder ? ' f' : ''); mastBox.appendChild(tag);
+      var m = { key: a.mint, a: a, g: g, mat: mat, beacon: bm, h: h, s: p.s, x: p.x, z: p.z, tag: tag, ph: Math.random() * 6, flash: 0, grow: rising && !calm ? 0 : 1, seen: {} };
+      (a.trades || []).forEach(function (t) { m.seen[t.sig] = 1; });
+      g.scale.y = p.s * Math.max(0.02, m.grow);
+      return m;
+    }
+    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; return a.founder ? (lite ? sym : 'founder ' + sym) : lit && sym ? a.id + ' ' + sym : a.id; }
+    function growF(m) { return Math.max(0.02, m.grow < 1 ? 1 - Math.pow(1 - m.grow, 3) : 1); }
+    function topOf(m) { return new T.Vector3(m.x * MS, m.h * 1.16 * m.s * MS * growF(m), m.z); }
+    function syncArray(d) {
+      if (!d || !d.founder) { masts.forEach(dropMast); masts = []; S.gain = 0; S.antennas = 0; arrayReady = true; return; }
+      var want = [Object.assign({ founder: true }, d.founder)].concat(d.antennas.slice(0, MAX_MASTS));
+      var keep = {}; want.forEach(function (a) { keep[a.mint] = a.founder ? 'f' : 'a'; });
+      masts = masts.filter(function (m) { if (keep[m.key] === (m.a.founder ? 'f' : 'a')) return true; dropMast(m); return false; });
+      var fresh = [];
+      want.forEach(function (a, i) {
+        var m = masts.filter(function (x) { return x.key === a.mint; })[0];
+        if (!m) { m = makeMast(a, i - 1, arrayReady); masts.push(m); if (arrayReady && !a.founder) fresh.push(m); }
+        else {
+          var newT = (a.trades || []).filter(function (t) { return !m.seen[t.sig]; });
+          newT.forEach(function (t) { m.seen[t.sig] = 1; });
+          m.a = a;
+          if (!a.founder) { var p = slot(i - 1); m.x = p.x; m.z = p.z; m.s = p.s; m.g.position.set(p.x, 0, p.z); m.g.scale.set(p.s, p.s * Math.max(0.02, m.grow < 1 ? 1 - Math.pow(1 - m.grow, 3) : 1), p.s); }
+          if (arrayReady) newT.slice(0, 3).reverse().forEach(function (t) { pulseQ.push({ m: m, t: t }); });
+        }
+        m.tag.textContent = tagText(m);
+      });
+      S.gain = d.gainDb || 0; S.antennas = d.count || 0; S.hidden = Math.max(0, (d.count || 0) - MAX_MASTS);
+      fresh.forEach(raised);
+      arrayReady = true; wake();
+    }
+    function dropMast(m) { scene.remove(m.g); m.g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); m.tag.remove(); }
+    function raised(m) {
+      m.flash = 1;
+      if (window.NJ_TERM) window.NJ_TERM.out('antenna ' + m.a.id + ' raised' + (m.a.symbol ? ': $' + m.a.symbol : '') + '. array gain now +' + (S.gain || 0).toFixed(1) + ' dB.', 'big');
+      document.dispatchEvent(new CustomEvent('nj:antenna', { detail: m.a }));
+    }
+    // A trade on an antenna: its beacon flashes, a pulse runs along an arc to the founder, and the band answers.
+    function pulse(m, t) {
+      var f = masts.filter(function (x) { return x.a.founder; })[0];
+      m.flash = 1;
+      if (f) {
+        var A = topOf(m), B = topOf(f), mid = A.clone().lerp(B, 0.5); mid.y += 2.2 + Math.abs(A.x - B.x) * 0.12;
+        var curve = new T.QuadraticBezierCurve3(A, mid, B), pts = curve.getPoints(40);
+        var g = new T.BufferGeometry().setFromPoints(pts);
+        var mat = new T.LineBasicMaterial({ color: t && t.side === 'sell' ? '#7fe7ff' : '#ffe6bf', transparent: true, opacity: 0.95, fog: false, depthWrite: false });
+        var line = new T.Line(g, mat); line.frustumCulled = false; g.setDrawRange(0, 0); scene.add(line);
+        arcs.push({ line: line, g: g, mat: mat, age: 0, f: f });
+      }
+      var sym = m.a.symbol ? '$' + m.a.symbol : m.a.id, v = t && t.sol ? +t.sol : 0.2;
+      addBurst(t && t.side === 'sell' ? 'sell' : 'buy', { sol: v, wallet: m.a.mint, quiet: true });
+      var last = S.bursts[S.bursts.length - 1];
+      if (last && t && t.side !== 'sell') label(last, m.a.id + ' ' + sym + ' +' + amt(v) + ' SOL', false);
+      wake();
+    }
+    function stepArray(dt) {
+      var tt = t;
+      if (pulseQ.length && (!S.pulseAt || tt - S.pulseAt > 0.45)) { var q = pulseQ.shift(); S.pulseAt = tt; if (masts.indexOf(q.m) >= 0) pulse(q.m, q.t); }
+      masts.forEach(function (m) {
+        if (m.grow < 1) m.grow = Math.min(1, m.grow + dt / 2.4);
+        m.g.position.x = m.x * MS; m.g.scale.set(m.s * MS, m.s * MS * growF(m), m.s * MS);
+        m.flash = Math.max(0, m.flash - dt * 1.2);
+        var blink = calm ? 0.85 : (Math.sin(tt * (m.a.founder ? 2.1 : 3.9) + m.ph) > 0.2 ? 1 : 0.18);
+        m.beacon.opacity = Math.min(1, blink + m.flash);
+        m.beacon.size = (m.a.founder ? 0.9 : 0.65) * (1 + m.flash * 1.4);
+        m.mat.opacity = (m.a.founder ? 0.8 : 0.55) + m.flash * 0.4;
+      });
+      arcs = arcs.filter(function (a) {
+        a.age += dt; var k = a.age / 1.1;
+        if (k < 1) a.g.setDrawRange(0, Math.max(2, Math.round(41 * k)));
+        else { a.g.setDrawRange(0, 41); a.mat.opacity = Math.max(0, 0.95 - (k - 1) * 1.6); if (k - dt / 1.1 < 1) a.f.flash = 1; }
+        if (a.mat.opacity <= 0) { scene.remove(a.line); a.g.dispose(); a.mat.dispose(); return false; }
+        return true;
+      });
+    }
+    function drawMasts() {
+      masts.forEach(function (m) {
+        var tp = topOf(m), q = project(tp.x, tp.y + 0.5 * MS, tp.z);
+        m.tag.style.transform = 'translate(' + Math.round(q.x) + 'px,' + Math.round(q.y) + 'px) translate(-50%,-100%)';
+        m.tag.style.opacity = m.grow < 1 ? m.grow.toFixed(2) : '';
+        var lit = m.flash > 0.3, txt = tagText(m, lit);
+        if (m.tag.textContent !== txt) m.tag.textContent = txt;
+        m.tag.classList.toggle('lit', lit);
+        m.tag.hidden = MS < 1 && !m.a.founder && !lit;
+      });
+    }
     function setMark(w) {
       if (!w) { mark.visible = false; markTag.hidden = true; markBin = -1; return null; }
       var sw = shortW(w); markBin = binOf(sw); mark.position.set(fx(markBin), 0.03, -DEPTH / 2 + 2); mark.visible = true;
@@ -155,7 +276,7 @@
         var b = { kind: whale ? 'whale' : 'buy', bin: binOf(t && t.wallet), amp: size * (whale ? 1.35 : 1), spread: whale ? 2.1 : 1.25, rows: whale ? 46 : 28, age: 0 };
         S.bursts.push(b);
         S.energy = Math.min(1, S.energy + (whale ? 0.9 : 0.4));
-        if (t && t.wallet) label(b, '+' + amt(v) + ' SOL  ' + short(t.wallet), whale);
+        if (t && t.wallet && !t.quiet) label(b, '+' + amt(v) + ' SOL  ' + short(t.wallet), whale);
       }
       if (S.bursts.length > 40) S.bursts.splice(0, S.bursts.length - 40);
       if (scope) scope.kick();
@@ -169,12 +290,12 @@
     function newRow(t) {
       // Shift every row one step toward the horizon, then write the new front row.
       var last = rows.pop(), lastS = stat.pop(); rows.unshift(last); stat.unshift(lastS);
-      var row = rows[0], st = stat[0], car = S.idle ? 0.18 : 0.35 + S.cipher / 100 * 2.0;
+      var boost = S.gain || 0, row = rows[0], st = stat[0], car = (S.idle ? 0.18 : 0.35 + S.cipher / 100 * 2.0) * (1 + boost / 25), floor = 1 / (1 + boost / 15);
       var pulseCar = S.bcast ? (S.digit >= 0 ? 1.6 : 0.6) : 0;
       for (var f = 0; f < NF; f++) {
         var d = f - CAR, n = Math.random();
         // Noise floor, with a slow ripple so the band breathes.
-        var h = 0.04 + n * n * 0.1 + Math.max(0, Math.sin(f * 0.21 + t * 0.7) * Math.sin(f * 0.053 - t * 0.31)) * 0.06;
+        var h = (0.04 + n * n * 0.1 + Math.max(0, Math.sin(f * 0.21 + t * 0.7) * Math.sin(f * 0.053 - t * 0.31)) * 0.06) * floor;
         // The carrier: a sharp ridge with sidebands that flutter.
         h += car * Math.exp(-d * d / 1.4) * (0.92 + Math.sin(t * 7) * 0.08) + car * 0.25 * Math.exp(-Math.pow(Math.abs(d) - 3, 2) / 0.8) * (0.5 + 0.5 * Math.sin(t * 11 + f));
         if (pulseCar) h += pulseCar * Math.exp(-d * d / (S.digit >= 0 ? 6 : 2)) * (0.7 + 0.3 * Math.random());
@@ -229,7 +350,7 @@
     var t = 0, shake = 0, rowAcc = 0, P = new T.Vector3();
     function place() {
       // High enough to look down into the band, so the nearest rows never stand up as a silhouette.
-      var a = W / H, tall = a < 1.2, back = tall ? 4.2 : 10, up = tall ? 9.2 : 7.4;
+      var a = W / H, tall = a < 1.2, back = tall ? 4.2 : 10, up = tall ? 9.2 : 7.4; MS = tall ? 0.42 : 1;
       cam.position.set(Math.sin(t * 0.07) * 1.4 + (Math.random() - 0.5) * shake, up + Math.sin(t * 0.11) * 0.35 + (Math.random() - 0.5) * shake, back);
       cam.lookAt(Math.sin(t * 0.05) * 0.7, tall ? -1.5 : 0.4, tall ? -DEPTH * 0.28 : -DEPTH * 0.4);
       cam.fov = tall ? 70 : 50; cam.aspect = a; cam.updateProjectionMatrix();
@@ -238,6 +359,7 @@
     function fx(f) { return -WIDTH / 2 + f / (NF - 1) * WIDTH; }
     function rz(r) { return 2 - r / (NT - 1) * DEPTH; }
     function drawLabels(now) {
+      drawMasts();
       marks.forEach(function (m) {
         var f = CAR + (m.f - 6.977) / 0.06 * (NF / 2 - 4), q = project(fx(f), 0.1, rz(Math.round(NT * 0.12)));
         m.e.style.transform = 'translate(' + Math.round(q.x) + 'px,' + Math.round(q.y) + 'px)';
@@ -254,11 +376,12 @@
     }
 
     /* HUD text */
-    var hud = { pct: document.getElementById('vpct'), warn: document.getElementById('vwarn'), rate: document.getElementById('vrate') }, lastLabel = '';
+    var hud = { gain: document.getElementById('vgain'), pct: document.getElementById('vpct'), warn: document.getElementById('vwarn'), rate: document.getElementById('vrate') }, lastLabel = '';
     function hudText() {
       var now = Date.now(); S.buyTimes = S.buyTimes.filter(function (x) { return now - x < 60000; });
       if (hud.pct) hud.pct.textContent = S.idle ? 'no carrier' : S.bcast ? (S.mode === 'morse' ? 'MORSE' : 'BROADCAST') : 'pad ' + S.cipher.toFixed(1) + '% decoded';
       if (hud.rate) hud.rate.textContent = S.buyTimes.length + ' on air / min';
+      if (hud.gain) { hud.gain.hidden = !S.antennas; hud.gain.textContent = 'array +' + (S.gain || 0).toFixed(1) + ' dB  ' + S.antennas + (S.antennas === 1 ? ' antenna' : ' antennas'); }
       if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? (S.mode === 'morse' ? 'NIGHTJAR is keying' : 'NIGHTJAR is reading') : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
       var lab = 'Receiver view of the band around 6.977 megahertz. Pad ' + Math.round(S.cipher) + ' percent decoded. ' + S.buyTimes.length + ' signals in the last minute.';
       if (lab !== lastLabel) { cvs.setAttribute('aria-label', lab); lastLabel = lab; }
@@ -290,7 +413,7 @@
       gridMat.opacity = (lite ? 0.08 : 0.11) + S.flash * 0.3;
       tune.material.opacity = S.bcast ? 0.55 + Math.sin(t * 12) * 0.2 : 0.3;
       stars.rotation.z = Math.sin(t * 0.02) * 0.02;
-      place(); writeGeometry();
+      stepArray(dt); place(); writeGeometry();
     }
     function loop(now) {
       raf = 0; var dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
@@ -327,6 +450,7 @@
     if (window.MF_VIEW_STATE) { S.cipher = +window.MF_VIEW_STATE.pct || 0; S.idle = !!window.MF_VIEW_STATE.idle; }
     if (calm) settle(1); else wake();
     try { var saved = JSON.parse(localStorage.getItem('nj:mywallet') || 'null'); if (saved) setMark(saved); } catch (e) { /* none */ }
-    window.NJ_VIEW = { mark: setMark, state: function () { return S; }, step: function (n) { for (var i = 0; i < n; i++) step(1 / 30); renderer.render(scene, cam); drawLabels(performance.now()); hudText(); } };
+    arrayHook = syncArray; if (arrayData !== null) syncArray(arrayData);
+    window.NJ_VIEW = { masts: function () { return masts.map(function (m) { return { id: m.a.id || 'founder', symbol: m.a.symbol, grow: m.grow }; }); }, pulse: function (i, side) { var m = masts.filter(function (x) { return !x.a.founder; })[i || 0]; if (m) pulse(m, { side: side || 'buy', sol: 0.8 }); }, mark: setMark, state: function () { return S; }, step: function (n) { for (var i = 0; i < n; i++) step(1 / 30); renderer.render(scene, cam); drawLabels(performance.now()); hudText(); } };
   }
 })();

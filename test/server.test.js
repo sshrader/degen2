@@ -126,7 +126,18 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('a pump.fun launch with the share is listed', pl.res.status === 200, JSON.stringify(pl.res.json));
   const rows = (await post('/api/admin/state', {})).json.rows;
   check('admin sees both coins, newest first', rows.length === 2 && rows[0].mint === pl.mint && rows[0].shareBps === 100);
-  check('the terminal now shows the pump.fun coin', (await pub()).venue === 'pump');
+  check('the first coin stays the founder', (await pub()).coin.mint === rows[1].mint);
+  const arr = (await (await fetch(base + '/api/live')).json()).array;
+  check('the next coin raises antenna A-01', arr && arr.founder.mint === rows[1].mint && arr.antennas.length === 1 && arr.antennas[0].id === 'A-01' && arr.antennas[0].mint === pl.mint && arr.gainDb > 0, JSON.stringify(arr));
+  process.env.FOUNDER_WALLET = wallet().address;
+  check('FOUNDER_WALLET with no coin yet: no founder, no antennas', (await (await fetch(base + '/api/live')).json()).array.founder === null);
+  process.env.FOUNDER_WALLET = rows[0].dev;
+  const fw = (await (await fetch(base + '/api/live')).json()).array;
+  check('FOUNDER_WALLET: its first coin is the founder, later coins are antennas', fw.founder.mint === rows[1].mint && fw.antennas.length === 1 && fw.antennas[0].mint === rows[0].mint && (await pub()).coin.mint === rows[1].mint, JSON.stringify(fw));
+  delete process.env.FOUNDER_WALLET;
+  process.env.ANTENNAS = 'off';
+  check('ANTENNAS=off hides the array', (await (await fetch(base + '/api/live')).json()).array === null);
+  delete process.env.ANTENNAS;
   delete process.env.PLATFORM_WALLET;
 
   check('a coin can be taken off the list', (await post('/api/admin/remove', { id: rows[0].id })).status === 200 && (await pub()).coin.mint === la.mint);

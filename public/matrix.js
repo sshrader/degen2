@@ -538,7 +538,7 @@
       out('receiver:', 'h');
       [['status', 'where the decode stands'], ['logs', 'the transmissions decoded so far'], ['listen', 'turn the station\u2019s sound on or off'], ['broadcast', 'hear tonight\u2019s broadcast now'], ['morse', 'hear the last morse message again'], ['solve <word>', 'the word hidden in tonight\u2019s broadcast'],
        ['whoami', 'your receiver number'], ['ca', 'the contract address'], ['price', 'price, market cap, curve'], ['scan', 'safety scan of the coin'],
-       ['freq <wallet>', 'find your own frequency on the band'], ['tape on|off', 'live pages and static in this log'], ['launch', 'launch your own coin'], ['run', 'tune in again from the top']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
+       ['antennas', 'the founder and the antenna array'], ['freq <wallet>', 'find your own frequency on the band'], ['tape on|off', 'live pages and static in this log'], ['launch', 'launch your own coin'], ['run', 'tune in again from the top']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
       out('programs:', 'h');
       [['live', 'decode status'], ['snipe', 'catch signals'], ['mine', 'brute-force a page'], ['scores', 'receivers and badges']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
       out('also: about, freq, clear, ls. Esc skips the run or closes a program.', 'd');
@@ -550,6 +550,16 @@
       if (b && b.stage !== 'idle') NAMES.slice(1).forEach(function (n, i) { out('  ' + pad(n, 24) + (i + 1 <= b.level ? 'decoded' : i + 1 === b.level + 1 ? 'next, at ' + (b.next ? b.next.need : '') : 'sealed'), i + 1 <= b.level ? 'ok' : 'd'); });
     },
     logs: function () { if (window.MF_APPS) window.MF_APPS.open('logs'); },
+    antennas: function () {
+      var a = D && D.array;
+      if (!a) { out('the antenna array is switched off.', 'w'); return; }
+      if (!a.founder) { out('no founder yet. the first coin launched on the pad becomes the founder.', 'w'); return; }
+      out('founder  ' + (a.founder.symbol ? '$' + a.founder.symbol + '  ' : '') + a.founder.mint, 'h');
+      a.antennas.slice(0, 12).forEach(function (x) { out('  ' + pad(x.id, 6) + pad(x.symbol ? '$' + x.symbol : '', 12) + '+' + (+x.gain).toFixed(1) + (x.holders != null ? '   ' + fmt(x.holders) + ' holders' : ''), 'd'); });
+      if (a.antennas.length > 12) out('  and ' + (a.antennas.length - 12) + ' more.', 'd');
+      out('array gain +' + (a.gainDb || 0).toFixed(1) + ' dB from ' + a.count + (a.count === 1 ? ' antenna.' : ' antennas.') + (a.count ? '' : ' launch a coin to raise A-01.'), 'ok');
+      if (window.MF_APPS) window.MF_APPS.open('antennas');
+    },
     whoami: function () { out(op ? 'receiver #' + fmt(op) + '. one ear in the array.' : 'a receiver without a number yet. type run.'); },
     ca: function () {
       if (!coin) { out('NIGHTJAR has not read the address on air yet.', 'w'); return; }

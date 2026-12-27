@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const chain = require('./chain');
 const live = require('./live');
+const antennasLib = require('./antennas');
 const card = require('./card');
 const lore = require('./lore');
 
@@ -43,6 +44,7 @@ const cfg = () => ({
   rpc: env('RPC_URL'),
   platformId: b58env('PLATFORM_ID'),
   tokenCa: b58env('TOKEN_CA'),
+  founderWallet: b58env('FOUNDER_WALLET'),
   tokenSymbol: env('TOKEN_SYMBOL').replace(/^\$/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 10),
   maxBuy: env('CLUSTER') === 'mainnet' ? 10 : 5,
   pump: pumpShare(),
@@ -147,7 +149,6 @@ function loadBook(c, pub) {
 }
 function saveBook(c, d, pub) { const f = bookFile(c, pub); fs.writeFileSync(f + '.tmp', JSON.stringify(d)); fs.renameSync(f + '.tmp', f); }
 const nextId = (d) => String(Object.keys(d.launched).reduce((m, k) => Math.max(m, Number(k) || 0), 0) + 1);
-const newest = (d) => Object.values(d.launched).sort((x, y) => y.at - x.at)[0] || null;
 
 // ---- live coin feed ----
 async function rpc(method, params, tries = 3) {
@@ -183,11 +184,28 @@ async function solUsd() {
   return SOL_USD.v;
 }
 const feed = live.makeFeed({ rpc, cluster: () => cfg().cluster, rpcUrl: () => rpcUrl(cfg()), solUsd, fetchJson });
-// The coin the terminal shows: TOKEN_CA, else the newest coin launched from /admin.
+const oldest = (d) => Object.values(d.launched).sort((x, y) => x.at - y.at)[0] || null;
+// The founder is the station's coin: TOKEN_CA, else the first coin FOUNDER_WALLET launched, else the first coin launched from /admin. Every coin launched on the pad
+// after it (from /admin or /launch) raises an antenna. Coins launched before the founder are not part of the array.
+function roster() {
+  const c = cfg(), adm = loadBook(c), pub = loadBook(c, true), seen = new Set(), all = [];
+  Object.values(adm.launched).map((l) => Object.assign({ from: 'admin' }, l)).concat(Object.values(pub.launched).map((l) => Object.assign({ from: 'public' }, l)))
+    .sort((x, y) => x.at - y.at).forEach((l) => { if (l.mint && !seen.has(l.mint)) { seen.add(l.mint); all.push(l); } });
+  let founder = null;
+  if (c.tokenCa) { const rec = all.find((l) => l.mint === c.tokenCa); founder = Object.assign({ at: 0 }, rec || { mint: c.tokenCa, name: '' }); if (c.tokenSymbol) founder.symbol = c.tokenSymbol; }
+  // FOUNDER_WALLET: the first coin that wallet launches on the pad (from /admin or /launch) is the founder.
+  else if (c.founderWallet) founder = all.find((l) => l.wallet === c.founderWallet) || null;
+  else founder = all.find((l) => l.from === 'admin') || null;
+  const antennas = founder ? all.filter((l) => l.mint !== founder.mint && l.at >= (founder.at || 0)) : [];
+  return { founder, antennas };
+}
+const array = antennasLib.makeArray({ newFeed: () => live.makeFeed({ rpc, cluster: () => cfg().cluster, rpcUrl: () => rpcUrl(cfg()), solUsd, fetchJson }), roster, quiet: process.env.NODE_ENV === 'test' });
+// The coin the terminal shows: the founder (TOKEN_CA, else FOUNDER_WALLET's first coin, else the first coin from /admin).
 function currentCoin() {
-  const c = cfg(), top = newest(loadBook(c));
-  if (c.tokenCa) { const rec = top && top.mint === c.tokenCa ? top : null; return { mint: c.tokenCa, symbol: c.tokenSymbol || (rec ? rec.symbol : ''), name: rec ? rec.name : '', dev: rec ? rec.wallet : '', venue: rec ? venueOf(rec) : null }; }
-  return top ? { mint: top.mint, symbol: top.symbol, name: top.name, dev: top.wallet, venue: venueOf(top) } : null;
+  const c = cfg(), f = roster().founder;
+  if (!f) return null;
+  const rec = f.venue ? f : null;
+  return { mint: f.mint, symbol: c.tokenCa && c.tokenSymbol ? c.tokenSymbol : f.symbol || '', name: f.name || '', dev: f.wallet || '', venue: rec ? venueOf(rec) : null };
 }
 // ---- the NIGHTJAR decode: story levels driven by the coin's real progress ----
 // The highest level reached is saved per network and coin, so logs stay open if the price falls back.
@@ -313,7 +331,7 @@ async function adminAir(req, res) {
 }
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
 const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
-const features = () => ({ background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
+const features = () => ({ antennas: featureOn('ANTENNAS'), background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
 // Listening now: each open tab sends a random id with its poll; tabs seen in the last 45 seconds are counted.
 // Nothing about the visitor is kept beyond that id and the time.
 const listeners = new Map();
@@ -327,7 +345,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -385,11 +403,10 @@ function sharePage(req, res, m) {
   res.end(html);
 }
 
-// Public: what the front end needs. The coin it shows is TOKEN_CA, else the newest coin launched from /admin.
+// Public: what the front end needs. The coin it shows is the founder.
 function publicState(res) {
-  const c = cfg(), top = newest(loadBook(c));
-  const coin = c.tokenCa ? { mint: c.tokenCa, symbol: c.tokenSymbol || (top && top.mint === c.tokenCa ? top.symbol : '') } : top ? { mint: top.mint, symbol: top.symbol } : null;
-  send(res, 200, { cluster: c.cluster, coin, venue: coin && top && top.mint === coin.mint ? venueOf(top) : null });
+  const c = cfg(), f = currentCoin();
+  send(res, 200, { cluster: c.cluster, coin: f ? { mint: f.mint, symbol: f.symbol } : null, venue: f ? f.venue : null });
 }
 
 // Admin: settings the launch code needs, every listed coin, and open sessions.
@@ -633,6 +650,7 @@ async function launched(req, res, pub) {
   d.launched[nextId(d)] = { venue: vr.venue, shareBps, mint, signature: sig, wallet: a.hold.wallet, name: p.name, symbol: p.symbol, uri: p.uri, img: p.img, at: Date.now() };
   delete d.holds[a.slot];
   saveBook(a.c, d, a.pub);
+  signal('antenna');
   send(res, 200, { ok: true });
 }
 async function releaseHold(req, res, pub) {
@@ -654,6 +672,7 @@ async function adminAttach(req, res) {
   if (vr.error) return send(res, 422, { error: vr.error });
   d.launched[nextId(d)] = { venue: vr.venue, shareBps: vr.venue === 'pump' && c.pump && hasShare(vr, c.pump) ? c.pump.bps : 0, mint, signature: sig, wallet: vr.wallet, name, symbol, uri: '', img: '', at: Date.now() };
   saveBook(c, d);
+  signal('antenna');
   send(res, 200, { ok: true });
 }
 // Take a coin off the list (the coin stays on-chain), or clear an open session.
