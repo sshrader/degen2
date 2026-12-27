@@ -42,7 +42,8 @@ function pumpShare() {
 const cfg = () => ({
   cluster: env('CLUSTER') === 'mainnet' ? 'mainnet' : 'devnet',
   rpc: env('RPC_URL'),
-  platformId: b58env('PLATFORM_ID'),
+  // On devnet, DEVNET_PLATFORM_ID (if set) wins, so one service can hold both the devnet and the mainnet platform.
+  platformId: (env('CLUSTER') !== 'mainnet' && b58env('DEVNET_PLATFORM_ID')) || b58env('PLATFORM_ID'),
   tokenCa: b58env('TOKEN_CA'),
   founderWallet: b58env('FOUNDER_WALLET'),
   tokenSymbol: env('TOKEN_SYMBOL').replace(/^\$/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 10),

@@ -55,6 +55,7 @@ Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own:
 | `FOUNDER_WALLET` | the wallet whose first coin launched on the pad (from `/admin` or `/launch`) becomes the founder. Ignored when `TOKEN_CA` is set |
 | `BREACH_LEVEL` | opens story levels by hand, 0 to 9 (previews and tests). Remove it before going live |
 | `PLATFORM_ID` | your LaunchLab platform account (create it on `/admin` under Fees) |
+| `DEVNET_PLATFORM_ID` | the LaunchLab platform used on devnet. If unset, devnet uses `PLATFORM_ID` |
 | `PLATFORM_WALLET` | receives the platform share of pump.fun creator fees; defaults to `C8BdBLW1GdnCR86nSpcfRMbshvHqwKq9qSTTdSn71AeV` |
 | `PUMP_PLATFORM_BPS` | that share in basis points, default 100 (1% of creator fees), at most 1000 |
 | `PUBLIC_LAUNCH` | `off` turns off the public launcher at `/launch`. On by default |
