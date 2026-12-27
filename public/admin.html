@@ -64,6 +64,16 @@
       </section>
 
       <section class="panel">
+        <h2>Damaged recordings</h2>
+        <p class="d">Worn voice tapes that play from one of the towers, with the transcript typing out in the terminal. They already surface on their own on every open receiver (the first about a minute after the page opens, then every 4 to 8 minutes); this plays one for everyone right now. Visitors only hear them with sound on, but everyone sees the transcript.</p>
+        <div class="row">
+          <label class="inline">Tape <select id="rtape"><option value="">Random</option><option value="1">Tape 01: This is relay ten. — The buoy is still tr- tra…</option><option value="2">Tape 02: If anyone can hear this — the pad is not finis…</option><option value="3">Tape 03: Nineteen seventy seven. — Third night. — The n…</option><option value="4">Tape 04: Do not answer the station. — Just wr- write th…</option><option value="5">Tape 05: We switched it off. — It kept re- reading.</option><option value="6">Tape 06: Receivers, stand by. — Stand by. — The founder…</option><option value="7">Tape 07: Six point nine seven seven. — Six point nine s…</option><option value="8">Tape 08: Whoever is reading the ledger — it counts — ev…</option><option value="9">Tape 09: The masts are an- answering. — I do not know w…</option><option value="10">Tape 10: Tape four. — Night shift. — Three A M. — It st…</option><option value="11">Tape 11: Copy. — Copy. — Repeat the last group. — I los…</option><option value="12">Tape 12: There is a second carrier — under ours. — It h…</option><option value="13">Tape 13: If you are hearing this — the array is gr- gro…</option><option value="14">Tape 14: Do not — tune away.</option><option value="15">Tape 15: Operator, log the time. — Log the ti—</option><option value="16">Tape 16: End of ta- tape.</option></select></label>
+          <button type="button" id="rnow">Play for everyone now</button><span class="msg" id="rmsg" role="status"></span>
+        </div>
+        <p class="d">Set <code>RECORDINGS=off</code> in Railway to stop them.</p>
+      </section>
+
+      <section class="panel">
         <h2>Background transmissions</h2>
         <p class="d">While these are on, every open receiver plays a random short transmission between broadcasts: a damaged tape recording (a worn, cut-up voice from one of the towers), a few stray number groups, a phrase in Morse, a single spoken line, a call sign in the phonetic alphabet, or a burst of static. They are quieter than the real broadcast, move the band, and only make sound for visitors who turned sound on.</p>
         <div class="row">

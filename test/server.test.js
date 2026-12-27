@@ -263,6 +263,16 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('interruption ids keep rising after a clear', ic2.id > ic1.id && iclr.interrupt.id === ic2.id && iclr.interrupt.age >= 0);
   await post('/api/admin/interrupt', { text: '' });
 
+  // Damaged recordings: the admin plays one for everyone, the server picks the tape, RECORDINGS=off hides it.
+  check('recordings need the admin token', (await post('/api/admin/recording', {}, { admin: false })).status === 401);
+  check('recordings refuse a tape that does not exist', (await post('/api/admin/recording', { n: 99 })).status === 400);
+  const rc1 = await post('/api/admin/recording', { n: 7 }), rcr = await post('/api/admin/recording', {});
+  const rcl = (await (await fetch(base + '/api/live')).json()).recording;
+  check('a recording goes to every receiver', rc1.json.n === 7 && rcr.json.n >= 1 && rcr.json.n <= 16 && rcl.id === rcr.json.id && rcl.id > rc1.json.id && rcl.age >= 0);
+  process.env.RECORDINGS = 'off';
+  check('RECORDINGS=off hides them', (await (await fetch(base + '/api/live')).json()).recording === null);
+  delete process.env.RECORDINGS;
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

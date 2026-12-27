@@ -305,6 +305,22 @@ async function adminInterrupt(req, res) {
 // Age on the server's clock, so a visitor whose clock is off still gets a fresh message.
 function aged(m) { return m && m.at ? Object.assign({}, m, { age: Math.max(0, Date.now() - m.at) }) : m; }
 // ---- Broadcast now: the admin makes every open receiver play the broadcast at once (played once per id, for 10 minutes). ----
+// ---- Damaged recordings: the admin plays one tape for every open receiver. The server picks it, so everyone hears the same one.
+const TAPE_COUNT = (() => { try { return JSON.parse(fs.readFileSync(path.join(PUBLIC, 'tapes', 'index.json'), 'utf8')).length; } catch (e) { return 0; } })();
+const recFile = (c) => path.join(DATA_DIR, 'recording-' + c.cluster + '.json');
+function loadRec(c) { try { return JSON.parse(fs.readFileSync(recFile(c), 'utf8')); } catch (e) { return null; } }
+async function adminRec(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 1024); if (!body) return;
+  if (!TAPE_COUNT) return send(res, 400, { error: 'No recordings on this server.' });
+  let n = body.n == null || body.n === '' ? Math.floor(Math.random() * TAPE_COUNT) + 1 : Number(body.n);
+  if (!Number.isInteger(n) || n < 1 || n > TAPE_COUNT) return send(res, 400, { error: 'Pick a tape from 1 to ' + TAPE_COUNT + '.' });
+  const c = cfg(), prev = loadRec(c), m = { id: Math.max((prev && prev.id ? prev.id : 0) + 1, Date.now()), n, at: Date.now() };
+  fs.writeFileSync(recFile(c), JSON.stringify(m));
+  console.log('Recording now #' + m.id + ', tape ' + n);
+  signal('recording');
+  send(res, 200, Object.assign({ ok: true }, m));
+}
 const bcastFile = (c) => path.join(DATA_DIR, 'bcast-' + c.cluster + '.json');
 function loadBcast(c) { try { return JSON.parse(fs.readFileSync(bcastFile(c), 'utf8')); } catch (e) { return null; } }
 function adminBcast(req, res) {
@@ -332,7 +348,7 @@ async function adminAir(req, res) {
 }
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
 const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
-const features = () => ({ antennas: featureOn('ANTENNAS'), background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
+const features = () => ({ recordings: featureOn('RECORDINGS'), antennas: featureOn('ANTENNAS'), background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
 // Listening now: each open tab sends a random id with its poll; tabs seen in the last 45 seconds are counted.
 // Nothing about the visitor is kept beyond that id and the time.
 const listeners = new Map();
@@ -346,7 +362,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), recording: aged(f.recordings ? loadRec(c) : null), airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -793,6 +809,7 @@ const ROUTES = {
   'POST /api/admin/morse': adminMorse,
   'POST /api/admin/interrupt': adminInterrupt,
   'POST /api/admin/broadcast': adminBcast,
+  'POST /api/admin/recording': adminRec,
   'POST /api/admin/airplay': adminAir,
 };
 const server = http.createServer(async (req, res) => {

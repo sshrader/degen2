@@ -138,6 +138,15 @@
   });
   mDraw();
 
+  /* ---------- damaged recordings ---------- */
+  on('rnow', 'click', function () {
+    $('rnow').disabled = true;
+    post('/api/admin/recording', { n: $('rtape').value ? +$('rtape').value : null }).then(function (r) {
+      $('rnow').disabled = false;
+      say('rmsg', r.ok ? 'Tape ' + String(r.json.n).padStart(2, '0') + ' on air. Open receivers play it within a few seconds.' : (r.json.error || 'Failed.'), r.ok ? 'ok' : 'err');
+    });
+  });
+
   /* ---------- background transmissions ---------- */
   var airOn = false;
   function airSet(onNow) { airOn = onNow; if ($('airon')) { $('airon').setAttribute('aria-pressed', onNow ? 'true' : 'false'); $('airoff').setAttribute('aria-pressed', onNow ? 'false' : 'true'); $('airon').classList.toggle('on', onNow); $('airoff').classList.toggle('on', !onNow); } }

@@ -80,6 +80,10 @@
     // The admin pressed Broadcast now: play it once per id, if it was pressed in the last 10 minutes.
     var bn = d.bcastNow;
     if (bn && bn.id && bn.id > store.get('bcastNow', 0)) { store.set('bcastNow', bn.id); if ((bn.age != null ? bn.age : Date.now() - bn.at) < 600000 && F.broadcast !== false) setTimeout(function () { broadcast(false); }, 1500); }
+    // The admin pressed Play a recording: play that tape once per id, if it was pressed in the last 5 minutes.
+    var rc = d.recording;
+    if (rc && rc.id && rc.id > store.get('recNow', 0)) { store.set('recNow', rc.id); if ((rc.age != null ? rc.age : Date.now() - rc.at) < 300000 && F.recordings !== false) whenQuiet(function () { tape(rc.n - 1); }, 1200); }
+    recStart();
     var b = $('snd'); if (b) b.hidden = F.sound === false;
     var r = $('replay'); if (r) r.hidden = F.broadcast === false;
     var bc = $('bcast'); if (bc) bc.hidden = F.broadcast === false;
@@ -333,6 +337,24 @@
     } catch (e) { if (line) line.textContent = head + tp.text + '"'; }
     finally { emit(false, null); reading = false; }
     return true;
+  }
+
+  // Run fn once nothing else is on air (checked every 1.5 s, for up to 2 minutes).
+  function whenQuiet(fn, delay) {
+    var tries = 0;
+    function go() { if (!reading && !document.hidden && !($('intro') && !$('intro').hidden)) fn(); else if (++tries < 80) setTimeout(go, 1500); }
+    setTimeout(go, delay || 0);
+  }
+  // Recordings also surface on their own: the first about a minute after the page opens, then every 4 to 8 minutes.
+  var recTimer = null;
+  function recStart() {
+    if (recTimer || F.recordings === false) return;
+    var next = function (ms) { recTimer = setTimeout(function () {
+      if (F.recordings === false) { recTimer = null; return; }
+      if (airIdle()) tape(null, { background: true }).then(function () { next((4 + Math.random() * 4) * 60000); }, function () { next(240000); });
+      else next(20000);
+    }, ms); };
+    next((40 + Math.random() * 40) * 1000);
   }
 
   async function airOnce() {
