@@ -256,7 +256,7 @@ async function adminMorse(req, res) {
   const body = await jsonBody(req, res, 4096); if (!body) return;
   const c = cfg();
   const text = String(body.text || '').toUpperCase().replace(/\s+/g, ' ').trim();
-  const prev = loadMorse(c), id = (prev && prev.id ? prev.id : 0) + 1;
+  const prev = loadMorse(c), id = Math.max((prev && prev.id ? prev.id : 0) + 1, Date.now());
   if (!text) { try { fs.unlinkSync(morseFile(c)); } catch (e) { /* nothing to clear */ } return send(res, 200, { ok: true, cleared: true }); }
   if (!MORSE_OK.test(text)) return send(res, 400, { error: 'Use letters, numbers, spaces and . , ? \' ! / ( ) & : ; = + - _ " $ @ only, up to 120 characters.' });
   const m = { id, text, at: Date.now() };
@@ -274,7 +274,7 @@ async function adminInterrupt(req, res) {
   if (!guardAdmin(req, res)) return;
   const body = await jsonBody(req, res, 4096); if (!body) return;
   const c = cfg(), text = String(body.text || '').replace(/\s+/g, ' ').trim().toUpperCase();
-  const prev = loadInterrupt(c), id = (prev && prev.id ? prev.id : 0) + 1;
+  const prev = loadInterrupt(c), id = Math.max((prev && prev.id ? prev.id : 0) + 1, Date.now());
   if (!text) { try { fs.unlinkSync(interruptFile(c)); } catch (e) { /* nothing to clear */ } return send(res, 200, { ok: true, cleared: true }); }
   if (!INTERRUPT_OK.test(text) || /[<>]/.test(text)) return send(res, 400, { error: 'Plain text only (no < or >), up to 200 characters.' });
   const m = { id, text, at: Date.now() };
@@ -283,12 +283,14 @@ async function adminInterrupt(req, res) {
   signal('interrupt');
   send(res, 200, Object.assign({ ok: true }, m));
 }
+// Age on the server's clock, so a visitor whose clock is off still gets a fresh message.
+function aged(m) { return m && m.at ? Object.assign({}, m, { age: Math.max(0, Date.now() - m.at) }) : m; }
 // ---- Broadcast now: the admin makes every open receiver play the broadcast at once (played once per id, for 10 minutes). ----
 const bcastFile = (c) => path.join(DATA_DIR, 'bcast-' + c.cluster + '.json');
 function loadBcast(c) { try { return JSON.parse(fs.readFileSync(bcastFile(c), 'utf8')); } catch (e) { return null; } }
 function adminBcast(req, res) {
   if (!guardAdmin(req, res)) return;
-  const c = cfg(), prev = loadBcast(c), m = { id: (prev && prev.id ? prev.id : 0) + 1, at: Date.now() };
+  const c = cfg(), prev = loadBcast(c), m = { id: Math.max((prev && prev.id ? prev.id : 0) + 1, Date.now()), at: Date.now() };
   fs.writeFileSync(bcastFile(c), JSON.stringify(m));
   console.log('Broadcast now #' + m.id);
   signal('broadcast');
@@ -325,7 +327,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f, listening: f.listeners ? nowListening : null, bcastNow: f.broadcast ? loadBcast(c) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });

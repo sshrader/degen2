@@ -90,19 +90,24 @@
   $('intrsnd').addEventListener('click', function () { if (window.NJ_RADIO) { window.NJ_RADIO.enable(); this.hidden = true; } });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden && closeNow) closeNow(); });
 
-  function busy() {
+  // Automatic interruptions wait for a quiet moment; one sent from /admin only waits for the intro or another interruption to finish.
+  function busy(admin) {
     var intro = $('intro');
-    return showing || (intro && !intro.hidden) || (window.NJ_RADIO && window.NJ_RADIO.busy()) || Date.now() - loadedAt < 12000;
+    if (showing || (intro && !intro.hidden)) return true;
+    if (admin) return Date.now() - loadedAt < 2000;
+    return (window.NJ_RADIO && window.NJ_RADIO.busy()) || Date.now() - loadedAt < 12000;
   }
   function next() {
     if (!queue.length) return;
-    if (busy()) { setTimeout(next, 2500); return; }
+    if (busy(queue[0].admin)) { setTimeout(next, queue[0].admin ? 600 : 2500); return; }
+    if (queue[0].admin && window.NJ_RADIO && window.NJ_RADIO.hush) window.NJ_RADIO.hush();
     show(queue.shift());
   }
   function push(item) {
     if (!F.interrupts) return;
     if (queue.length > 3) queue.shift();
-    queue.push(item); next();
+    if (item.admin) queue.unshift(item); else queue.push(item);
+    next();
   }
 
   /* ---------- triggers ---------- */
@@ -118,7 +123,7 @@
     var m = d.interrupt;
     if (m && m.id && m.id > store.get('intr', 0)) {
       store.set('intr', m.id);
-      if (Date.now() - m.at < 15 * 60000) push({ text: m.text, admin: true });
+      if ((m.age != null ? m.age : Date.now() - m.at) < 15 * 60000) push({ text: m.text, admin: true });
     }
     // Holder milestones: the first count seen is only noted, so nobody gets an old milestone on arrival.
     var n = d.breach && d.breach.nodes;

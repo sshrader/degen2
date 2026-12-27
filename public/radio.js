@@ -79,7 +79,7 @@
     if (!d || !d.features) return; F = d.features;
     // The admin pressed Broadcast now: play it once per id, if it was pressed in the last 10 minutes.
     var bn = d.bcastNow;
-    if (bn && bn.id && bn.id > store.get('bcastNow', 0)) { store.set('bcastNow', bn.id); if (Date.now() - bn.at < 600000 && F.broadcast !== false) setTimeout(function () { broadcast(false); }, 1500); }
+    if (bn && bn.id && bn.id > store.get('bcastNow', 0)) { store.set('bcastNow', bn.id); if ((bn.age != null ? bn.age : Date.now() - bn.at) < 600000 && F.broadcast !== false) setTimeout(function () { broadcast(false); }, 1500); }
     var b = $('snd'); if (b) b.hidden = F.sound === false;
     var r = $('replay'); if (r) r.hidden = F.broadcast === false;
     var bc = $('bcast'); if (bc) bc.hidden = F.broadcast === false;

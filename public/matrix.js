@@ -467,7 +467,7 @@
     var seen = store.get('morse', 0);
     if (m.id <= seen) return;
     store.set('morse', m.id);
-    if (Date.now() - m.at > 15 * 60000) return;
+    if ((m.age != null ? m.age : Date.now() - m.at) > 15 * 60000) return;
     morseQueue = m; playQueued();
   }
   function playQueued() {

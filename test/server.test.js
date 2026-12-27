@@ -206,7 +206,7 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('morse is saved upper case and tidied', m1.status === 200 && m1.json.text === 'THE LEDGER IS OPEN', JSON.stringify(m1.json));
   const mlv = await (await fetch(base + '/api/live')).json();
   check('every receiver gets the message in /api/live', mlv.morse && mlv.morse.text === 'THE LEDGER IS OPEN' && mlv.morse.id === m1.json.id);
-  check('a new message gets a new id', (await post('/api/admin/morse', { text: 'SEE YOU AT 03:00' })).json.id === m1.json.id + 1);
+  check('a new message gets a new id', (await post('/api/admin/morse', { text: 'SEE YOU AT 03:00' })).json.id > m1.json.id);
   check('admin state shows what is on air', (await post('/api/admin/state', {})).json.morse.text === 'SEE YOU AT 03:00');
   check('morse can be cleared', (await post('/api/admin/morse', { text: '' })).json.cleared === true && (await (await fetch(base + '/api/live')).json()).morse === null);
 
@@ -222,7 +222,7 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('an interruption refuses markup', (await post('/api/admin/interrupt', { text: 'hi <script>' })).status === 400);
   const i1 = await post('/api/admin/interrupt', { text: 'the buoy   has moved' });
   check('an interruption is saved upper case', i1.status === 200 && i1.json.text === 'THE BUOY HAS MOVED' && i1.json.id === 1);
-  const il = await (await fetch(base + '/api/live')).json();
+  const icl = await (await fetch(base + "/api/live")).json();
   check('every receiver gets the interruption and the switches', il.interrupt && il.interrupt.id === 1 && il.features && il.features.clips === true && il.features.autoInterrupts === true);
   process.env.INTERRUPTS = 'off'; process.env.AUTO_INTERRUPTS = 'off'; process.env.CLIPS = 'off';
   const il2 = await (await fetch(base + '/api/live')).json();
@@ -244,6 +244,13 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('broadcast now needs the admin token', (await post('/api/admin/broadcast', {}, { admin: false })).status === 401);
   const bn = await post('/api/admin/broadcast', {});
   check('broadcast now reaches every receiver', bn.status === 200 && (await (await fetch(base + '/api/live')).json()).bcastNow.id === bn.json.id);
+
+  // Clearing an interruption never resets its id, or receivers that saw an older one would ignore the next.
+  const ic1 = (await post("/api/admin/interrupt", { text: "ONE" })).json; await post('/api/admin/interrupt', { text: '' });
+  const ic2 = (await post("/api/admin/interrupt", { text: "TWO" })).json;
+  const iclr = await (await fetch(base + "/api/live")).json();
+  check('interruption ids keep rising after a clear', ic2.id > ic1.id && iclr.interrupt.id === ic2.id && iclr.interrupt.age >= 0);
+  await post('/api/admin/interrupt', { text: '' });
 
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
