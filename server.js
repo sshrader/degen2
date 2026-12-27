@@ -116,7 +116,11 @@ function baseUrl(req) {
 
 // ---- admin token ----
 // Sent as X-Admin-Token. Compared as hashes in constant time. Twenty wrong tries in an hour lock that address out.
+// ADMIN_OPEN=1 lets any non-empty password into /admin (for testing). Anyone who finds /admin can then post Morse,
+// list or remove coins and use the RPC proxy; launches still need the wallet's approval. Remove it to lock /admin again.
+const adminOpen = () => /^(1|true|yes|on)$/i.test(env('ADMIN_OPEN'));
 function adminOk(req) {
+  if (adminOpen()) return String(req.headers['x-admin-token'] || '').trim().length > 0;
   const token = env('ADMIN_TOKEN');
   if (!token) return false;
   const a = crypto.createHash('sha256').update(String(req.headers['x-admin-token'] || '').trim()).digest();
@@ -124,7 +128,7 @@ function adminOk(req) {
   return crypto.timingSafeEqual(a, b);
 }
 function guardAdmin(req, res) {
-  if (!env('ADMIN_TOKEN')) { send(res, 503, { error: 'The launcher is off. Set ADMIN_TOKEN on the server.' }); return false; }
+  if (!env('ADMIN_TOKEN') && !adminOpen()) { send(res, 503, { error: 'The launcher is off. Set ADMIN_TOKEN on the server.' }); return false; }
   const key = 'adminfail:' + clientIp(req);
   if (limited(key, 20, true)) { send(res, 429, { error: 'Too many wrong tokens. Wait an hour.' }); return false; }
   if (!adminOk(req)) { limited(key, 20); send(res, 401, { error: 'Wrong admin token.' }); return false; }
@@ -725,5 +729,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (require.main === module) server.listen(PORT, '0.0.0.0', () => console.log('NIGHTJAR listening on ' + PORT + ', data in ' + DATA_DIR + (env('ADMIN_TOKEN') ? '' : ' (ADMIN_TOKEN not set: /admin is off)')));
+if (require.main === module) server.listen(PORT, '0.0.0.0', () => { if (adminOpen()) console.warn('ADMIN_OPEN is on: /admin accepts any password.'); console.log('NIGHTJAR listening on ' + PORT + ', data in ' + DATA_DIR + (env('ADMIN_TOKEN') || adminOpen() ? '' : ' (ADMIN_TOKEN not set: /admin is off)')); });
 module.exports = server;

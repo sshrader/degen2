@@ -36,6 +36,7 @@ Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own:
 | Name | Meaning |
 |---|---|
 | `ADMIN_TOKEN` | unlocks `/admin`. Without it every launch call answers 503 |
+| `ADMIN_OPEN` | `1` lets **any** password into `/admin`, for testing. While it is on, anyone who finds `/admin` can transmit Morse to every visitor, list or remove coins (which changes the coin the site follows) and use your RPC through the proxy. Launches still need the wallet's approval. Remove it to lock `/admin` again |
 | `CLUSTER` | `mainnet`, anything else is devnet |
 | `RPC_URL` | private mainnet RPC, kept on the server and reached only by the admin |
 | `DEVNET_RPC_URL` | private devnet RPC (optional; the public one limits sending) |

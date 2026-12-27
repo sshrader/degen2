@@ -200,6 +200,13 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('admin state shows what is on air', (await post('/api/admin/state', {})).json.morse.text === 'SEE YOU AT 03:00');
   check('morse can be cleared', (await post('/api/admin/morse', { text: '' })).json.cleared === true && (await (await fetch(base + '/api/live')).json()).morse === null);
 
+  // ADMIN_OPEN: any non-empty password gets in; an empty one still does not; removing it locks /admin again.
+  process.env.ADMIN_OPEN = '1';
+  check('with ADMIN_OPEN any password opens admin', (await post('/api/admin/state', {}, { admin: 'anything' })).status === 200);
+  check('with ADMIN_OPEN an empty password still does not', (await post('/api/admin/state', {}, { admin: false })).status === 401);
+  delete process.env.ADMIN_OPEN;
+  check('without ADMIN_OPEN a wrong password is refused again', (await post('/api/admin/state', {}, { admin: 'anything' })).status === 401);
+
   // Leaderboard.
   const sc = async (body) => post('/api/scores', body, { admin: false });
   check('a good score is posted', (await sc({ game: 'snipe', name: 'neo', score: 1200 })).json.rank === 1);
