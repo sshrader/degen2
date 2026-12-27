@@ -76,8 +76,9 @@
           <label class="inline">Go live at <input type="datetime-local" id="pwhen"></label>
           <label class="inline">Recordings about every <select id="pevery"><option value="1">1 minute</option><option value="2" selected>2 minutes</option><option value="3">3 minutes</option><option value="5">5 minutes</option></select></label>
         </div>
-        <div class="row"><button type="button" id="pstart">Start pre-launch</button><button type="button" class="ghost warn" id="pclear">End pre-launch</button><span class="msg" id="pmsg" role="status"></span></div>
+        <div class="row"><button type="button" id="pstart">Start pre-launch</button><button type="button" class="ghost" id="ptest">Run a 10-minute test countdown</button><button type="button" class="ghost warn" id="pclear">End pre-launch</button><span class="msg" id="pmsg" role="status"></span></div>
         <p class="d" id="pnow">Now: off.</p>
+        <p class="d">The test runs the real thing on every open receiver, ten minutes from now: marks at 10, 5, 4, 3, 2 and 1 minutes and 30 seconds (10, 5 and 1 also go full screen), the spoken final count and go-live. It writes no posts for X. End pre-launch stops it.</p>
       </section>
 
       <section class="panel">

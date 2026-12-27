@@ -379,20 +379,21 @@
   /* ---------- countdown broadcasts: at each mark before go-live, every open receiver hears the station count down ---------- */
   // [minutes before go-live, spoken, also show it full screen]
   var MARKS = [[2160, 'thirty six hours'], [1800, 'thirty hours'], [1440, 'twenty four hours', 1], [1080, 'eighteen hours'], [720, 'twelve hours', 1], [540, 'nine hours'], [360, 'six hours', 1],
-    [180, 'three hours'], [120, 'two hours'], [60, 'one hour', 1], [30, 'thirty minutes'], [15, 'fifteen minutes'], [10, 'ten minutes', 1], [5, 'five minutes'], [1, 'one minute', 1]];
+    [180, 'three hours'], [120, 'two hours'], [60, 'one hour', 1], [30, 'thirty minutes'], [15, 'fifteen minutes'], [10, 'ten minutes', 1], [5, 'five minutes', 1], [4, 'four minutes'], [3, 'three minutes'], [2, 'two minutes'], [1, 'one minute', 1], [0.5, 'thirty seconds']];
   var prevLeft = null, finalDone = false, COUNT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   async function countdownCast(words, big) {
     var term = window.NJ_TERM, text = 'the carrier returns in ' + words + '.';
     if (term) term.out('~ NIGHTJAR, countdown: ' + text + (big ? ' all receivers, stand by.' : ''), big ? 'big' : 'amb');
-    if (big && window.NJ_INTERRUPT) window.NJ_INTERRUPT.show('THE CARRIER RETURNS IN ' + words.toUpperCase() + '. ALL RECEIVERS, STAND BY.', 'COUNTDOWN');
     try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
-    if (!on || !ctx) return;
+    // The big marks go full screen, and the full-screen card reads itself aloud, so the station only rings the chimes first.
+    var show = function () { if (big && window.NJ_INTERRUPT) window.NJ_INTERRUPT.show('THE CARRIER RETURNS IN ' + words.toUpperCase() + '. ALL RECEIVERS, STAND BY.', 'COUNTDOWN'); };
+    if (!on || !ctx) { show(); return; }
     reading = true; emit(true, 1, 'countdown');
     try {
       crackle(3); var end = chimes(); await wait(Math.max(0, (end - ctx.currentTime) * 1000) + 300);
-      await speak('nightjar. ' + text, F.voice !== false);
-      if (big) { await wait(400); await speak('all receivers, stand by.', F.voice !== false); }
+      if (!big) await speak('nightjar. ' + text, F.voice !== false);
     } finally { emit(false, null); reading = false; }
+    show();
   }
   // The last ten seconds: a tick and a spoken number each second, then go-live.
   async function finalCount(left) {
@@ -406,7 +407,11 @@
         if (on && ctx) { bell(n <= 3 ? 880 : 660, 0, 0.2, 0.25); if (F.voice !== false && window.speechSynthesis) { var u = new SpeechSynthesisUtterance(COUNT[n]); var v = voice(); if (v) u.voice = v; u.rate = 1; u.pitch = 0.5; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } }
         await wait(preDeadline ? Math.max(0, preDeadline - (n - 1) * 1000 - Date.now()) : Math.max(0, 1000 - (Date.now() - t0)));
       }
+      // zero, right on time, and straight into go-live
+      if (line) line.textContent = head + '0';
+      if (on && ctx) { bell(1320, 0, 0.24, 0.6); if (F.voice !== false && window.speechSynthesis) { var z = new SpeechSynthesisUtterance('zero'); var zv = voice(); if (zv) z.voice = zv; z.rate = 1; z.pitch = 0.5; window.speechSynthesis.cancel(); window.speechSynthesis.speak(z); } }
     } finally { emit(false, null); reading = false; }
+    if (!wentLive) { PRE = null; preDeadline = 0; goLive(); }
   }
   function tickCountdown() {
     if (!preDeadline || wentLive) { prevLeft = null; return; }

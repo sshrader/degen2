@@ -144,7 +144,7 @@
     if (!$('pnow')) return;
     if (!p || p.left <= 0) { $('pnow').textContent = 'Now: off.'; return; }
     var m = Math.round(p.left / 60000), h = Math.floor(m / 60);
-    $('pnow').textContent = 'Now: counting down to ' + new Date(p.until).toLocaleString() + ' (in ' + (h ? h + 'h ' : '') + (m % 60) + 'm), recordings about every ' + p.every + (p.every === 1 ? ' minute.' : ' minutes.');
+    $('pnow').textContent = (p.test ? 'Now: TEST countdown to ' : 'Now: counting down to ') + new Date(p.until).toLocaleString() + ' (in ' + (h ? h + 'h ' : '') + (m % 60) + 'm), recordings about every ' + p.every + (p.every === 1 ? ' minute.' : ' minutes.');
   }
   (function () { var d = new Date(Date.now() + 3 * 3600000); d.setMinutes(0, 0, 0); var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); if ($('pwhen')) $('pwhen').value = z.toISOString().slice(0, 16); })();
   on('pstart', 'click', function () {
@@ -153,6 +153,13 @@
     post('/api/admin/prelaunch', { until: new Date(v).getTime(), every: +$('pevery').value }).then(function (r) {
       $('pstart').disabled = false;
       if (r.ok) { say('pmsg', 'Pre-launch on. Open receivers start counting down within a few seconds.', 'ok'); preNow(r.json.prelaunch); } else say('pmsg', r.json.error || 'Failed.', 'err');
+    });
+  });
+  on('ptest', 'click', function () {
+    $('ptest').disabled = true;
+    post('/api/admin/prelaunch', { until: Date.now() + 10 * 60000 + 2000, every: 2, test: true }).then(function (r) {
+      $('ptest').disabled = false;
+      if (r.ok) { say('pmsg', 'Test countdown on: go-live in 10 minutes. Open the main page with sound on.', 'ok'); preNow(r.json.prelaunch); } else say('pmsg', r.json.error || 'Failed.', 'err');
     });
   });
   on('pclear', 'click', function () {

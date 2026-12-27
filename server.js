@@ -386,7 +386,7 @@ setInterval(() => { campTick().catch((e) => console.error('campaign:', e.message
 const preFile = (c) => path.join(DATA_DIR, 'prelaunch-' + c.cluster + '.json');
 function loadPre(c) { try { const p = JSON.parse(fs.readFileSync(preFile(c), 'utf8')); return p && p.until ? p : null; } catch (e) { return null; } }
 // What receivers get: the time left on the server's clock, so a visitor's clock can't skew the countdown.
-function preState(c) { const p = loadPre(c); if (!p) return null; const left = p.until - Date.now(); return left > -60000 ? { until: p.until, every: p.every, left } : null; }
+function preState(c) { const p = loadPre(c); if (!p) return null; const left = p.until - Date.now(); return left > -60000 ? { until: p.until, every: p.every, left, test: !!p.test } : null; }
 async function adminPre(req, res) {
   if (!guardAdmin(req, res)) return;
   const body = await jsonBody(req, res, 1024); if (!body) return;
@@ -396,10 +396,11 @@ async function adminPre(req, res) {
   const every = [1, 2, 3, 5].includes(Number(body.every)) ? Number(body.every) : 0;
   if (!Number.isFinite(until) || until < Date.now() + 60000 || until > Date.now() + 30 * 86400000) return send(res, 400, { error: 'Pick a go-live time between 1 minute and 30 days from now.' });
   if (!every) return send(res, 400, { error: 'Pick how often: 1, 2, 3 or 5 minutes.' });
-  fs.writeFileSync(preFile(c), JSON.stringify({ until, every }));
+  fs.writeFileSync(preFile(c), JSON.stringify({ until, every, test: !!body.test }));
   // A new go-live time gets a fresh campaign of posts for X; the auto-post switch carries over.
   const old = loadCamp(c);
-  if (!old || old.until !== until) saveCamp(c, { until, created: Date.now(), auto: old ? !!old.auto : false, posts: campaign.build(until, Date.now(), campCtx()) });
+  if (body.test) { try { fs.unlinkSync(campFile(c)); } catch (e) { /* none */ } }
+  else if (!old || old.until !== until) saveCamp(c, { until, created: Date.now(), auto: old ? !!old.auto : false, posts: campaign.build(until, Date.now(), campCtx()) });
   console.log('Pre-launch until ' + new Date(until).toISOString() + ', every ' + every + ' min');
   signal('prelaunch');
   send(res, 200, { ok: true, prelaunch: preState(c) });
