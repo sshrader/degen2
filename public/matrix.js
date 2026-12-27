@@ -52,7 +52,7 @@
     var p = add(cls), w = narrow ? 14 : 28, t0 = performance.now();
     return new Promise(function (ok) {
       (function tick(now) {
-        var f = skip || calm ? 1 : Math.min(1, (now - t0) / ms);
+        var f = skip || calm ? 1 : Math.max(0, Math.min(1, (now - t0) / ms));
         var shown = f < 1 ? Math.min(f, Math.pow(f, 1.4) + Math.sin(f * 17) * 0.02) : 1, n = Math.round(shown * w);
         p.textContent = pad(label, narrow ? 0 : 30) + (narrow ? '\n' : '') + '[' + Array(n + 1).join('#') + Array(w - n + 1).join('.') + '] ' + pad(Math.round(shown * 100) + '%', 4);
         log.scrollTop = log.scrollHeight;
@@ -236,8 +236,18 @@
     var cx = W / 2, cy = H / 2, t0 = performance.now(), last = t0, ringsT = [];
     x.fillStyle = '#030409'; x.fillRect(0, 0, W, H);
     return new Promise(function (done) {
+      var ended = false;
+      function end() { if (ended) return; ended = true; c.classList.add('fade'); setTimeout(function () { c.hidden = true; c.classList.remove('fade'); }, 520); done(); }
+      // Whatever happens, the transition clears itself: a safety timer, and any drawing error ends it.
+      setTimeout(end, ms + 1500);
       (function tick(now) {
-        var f = Math.min(1, (now - t0) / ms), t = (now - t0) / 1000;
+        if (ended) return;
+        try { draw(now); } catch (e) { end(); return; }
+        if ((now - t0) / ms < 1) requestAnimationFrame(tick); else end();
+      })(t0);
+      function draw(now) {
+        // A frame's timestamp can be slightly earlier than t0, so time never goes below zero.
+        var el = Math.max(0, now - t0), f = Math.min(1, el / ms), t = el / 1000;
         last = now;
         x.fillStyle = 'rgba(3, 4, 9, 0.35)'; x.fillRect(0, 0, W, H);
         // Phases: spread out (0 to 0.18), full signal (to 0.68), collapse to the carrier (to 0.9), shrink to a dot (to 1).
@@ -248,7 +258,7 @@
         if (f < 0.7 && (!ringsT.length || t - ringsT[ringsT.length - 1] > 0.25)) ringsT.push(t);
         var maxR = Math.sqrt(cx * cx + cy * cy);
         ringsT.forEach(function (rt) {
-          var a = (t - rt) / 1.6; if (a > 1) return;
+          var a = (t - rt) / 1.6; if (a < 0 || a > 1) return;
           x.strokeStyle = 'rgba(255, 181, 71,' + (0.35 * (1 - a) * Math.max(0.2, energy)).toFixed(3) + ')'; x.lineWidth = 2;
           x.beginPath(); x.arc(cx, cy, a * maxR, 0, Math.PI * 2); x.stroke();
         });
@@ -269,9 +279,7 @@
           x.stroke();
         });
         if (f >= 0.9) { x.fillStyle = '#fff3df'; x.beginPath(); x.arc(cx, cy, 2 + 3 * shrink, 0, Math.PI * 2); x.fill(); }
-        if (f < 1) requestAnimationFrame(tick);
-        else { c.classList.add('fade'); setTimeout(function () { c.hidden = true; c.classList.remove('fade'); }, 520); done(); }
-      })(t0);
+      }
     });
   }
 
@@ -293,7 +301,7 @@
     var t0 = performance.now(), stop = false, lockAt = calm ? 0 : 5200;
     function draw(now) {
       if (stop) return;
-      var t = now - t0, lockF = Math.min(1, t / lockAt || 1), ease = 1 - Math.pow(1 - lockF, 3);
+      var t = Math.max(0, now - t0), lockF = Math.min(1, t / lockAt || 1), ease = 1 - Math.pow(1 - lockF, 3);
       var f = 5.9 + ease * (6.977 - 5.9) + (lockF < 1 ? Math.sin(t / 140) * 0.06 * (1 - lockF) : 0);
       x.clearRect(0, 0, W, H);
       var y = H - (W < 600 ? 52 : 74), left = W * 0.08, right = W * 0.92, span = right - left;

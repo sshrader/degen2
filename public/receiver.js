@@ -291,7 +291,7 @@
       place(); writeGeometry();
     }
     function loop(now) {
-      raf = 0; var dt = Math.min(0.05, (now - last) / 1000); last = now;
+      raf = 0; var dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
       if (!live()) return;
       step(dt); renderer.render(scene, cam); drawLabels(now);
       if (window.NJ_CLIP_FRAME) window.NJ_CLIP_FRAME(cvs);
