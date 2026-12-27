@@ -188,6 +188,18 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   check('admin does not list visitor coins', !(await post('/api/admin/state', {})).json.rows.some((r) => r.mint === pmint));
   check('the launch page is served', (await fetch(base + '/launch')).status === 200);
 
+  // Morse: the admin keys a message; every receiver gets it in /api/live; bad characters are refused; it can be cleared.
+  check('morse needs the admin token', (await post('/api/admin/morse', { text: 'HELLO' }, { admin: false })).status === 401);
+  check('morse refuses characters it cannot key', (await post('/api/admin/morse', { text: 'hi <b>' })).status === 400);
+  check('morse refuses long messages', (await post('/api/admin/morse', { text: 'A'.repeat(121) })).status === 400);
+  const m1 = await post('/api/admin/morse', { text: '  the ledger   is open  ' });
+  check('morse is saved upper case and tidied', m1.status === 200 && m1.json.text === 'THE LEDGER IS OPEN' && m1.json.id === 1, JSON.stringify(m1.json));
+  const mlv = await (await fetch(base + '/api/live')).json();
+  check('every receiver gets the message in /api/live', mlv.morse && mlv.morse.text === 'THE LEDGER IS OPEN' && mlv.morse.id === 1);
+  check('a new message gets a new id', (await post('/api/admin/morse', { text: 'SEE YOU AT 03:00' })).json.id === 2);
+  check('admin state shows what is on air', (await post('/api/admin/state', {})).json.morse.text === 'SEE YOU AT 03:00');
+  check('morse can be cleared', (await post('/api/admin/morse', { text: '' })).json.cleared === true && (await (await fetch(base + '/api/live')).json()).morse === null);
+
   // Leaderboard.
   const sc = async (body) => post('/api/scores', body, { admin: false });
   check('a good score is posted', (await sc({ game: 'snipe', name: 'neo', score: 1200 })).json.rank === 1);
@@ -218,7 +230,7 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
   const img = await fetch(base + '/og/snipe/12400/neo.png');
   check('the share image is a PNG', img.status === 200 && img.headers.get('content-type') === 'image/png' && Buffer.from(await img.arrayBuffer()).subarray(1, 4).toString() === 'PNG');
   check('an out-of-range share is refused', (await fetch(base + '/og/hands/1240/neo.png')).status === 404 && (await fetch(base + '/s/chess/5/neo', { redirect: 'manual' })).status === 302);
-  check('a bad name in a share becomes anon', (await (await fetch(base + '/s/snipe/500/a')).text()).includes('anon intercepted packets'));
+  check('a bad name in a share becomes anon', (await (await fetch(base + '/s/snipe/500/a')).text()).includes('anon strong signals caught'));
   check('the site preview image is a PNG', (await fetch(base + '/og.png')).headers.get('content-type') === 'image/png');
   const home = await (await fetch(base + '/')).text();
   check('the home page has absolute, versioned preview tags', new RegExp('name="twitter:image" content="' + base + '/og\\.png\\?v=[0-9a-f]{8}"').test(home) && home.includes('name="twitter:title"') && !/%(ORIGIN|OGV|TITLE)%/.test(home));

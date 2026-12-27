@@ -481,3 +481,5 @@ summary { cursor: pointer; color: var(--ph); }
 .intro { padding-bottom: 200px; }
 @media (max-width: 600px) { .intro { padding-bottom: 130px; } .intro-text p { font-size: 28px; } }
 .vtag.you { color: #7fe7ff; border-color: #7fe7ff; text-shadow: 0 0 8px rgba(127, 231, 255,.6); }
+.log .mc { color: var(--ph); letter-spacing: 1px; word-break: break-word; }
+.mprev { margin: 4px 0 12px; min-height: 1.6em; padding: 10px 12px; border: 1px solid var(--ph-faint); color: var(--ph-hot); font: 22px/1.3 var(--disp); white-space: pre-wrap; word-break: break-word; letter-spacing: 2px; }

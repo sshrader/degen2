@@ -63,6 +63,7 @@
     $('buyhint').textContent = '0 to ' + st.maxBuy + ' SOL';
     if ($('afterhint')) $('afterhint').textContent = main ? 'Opens a new tab when the coin is live' : 'Mainnet only: GMGN and Padre do not list devnet coins';
     if (PUB) { drawVenue(); recent(); return; }
+    mNow(st.morse);
     $('platid').textContent = st.ownPlatform ? st.platformId : 'not set, using Raydium\'s platform';
     drawVenue();
     var launched = st.rows.filter(function (r) { return r.state === 'launched'; });
@@ -85,6 +86,55 @@
       row.appendChild(meta); box.appendChild(row);
     });
   }
+
+  /* ---------- Morse: a message keyed out through every open receiver ---------- */
+  var MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
+    0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.',
+    '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--', '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...', ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-', '"': '.-..-.', '$': '...-..-', '@': '.--.-.' };
+  function mClean(v) { return String(v || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function mCode(t) { return t.split('').map(function (ch) { return ch === ' ' ? '/' : MORSE[ch] || ''; }).join(' '); }
+  function mDraw() {
+    if (!$('mtext')) return;
+    var t = mClean($('mtext').value), bad = t.split('').filter(function (ch) { return ch !== ' ' && !MORSE[ch]; });
+    $('mcount').textContent = t.length + ' / 120';
+    $('mbad').textContent = bad.length ? 'Not in Morse: ' + bad.filter(function (c, i, a) { return a.indexOf(c) === i; }).join(' ') : '';
+    $('mprev').textContent = t ? mCode(t) : '';
+    $('msend').disabled = !t || !!bad.length;
+  }
+  function mNow(m) { if ($('mnow')) $('mnow').textContent = m && m.text ? 'On air: ' + m.text + '  (sent ' + new Date(m.at).toLocaleString() + ')' : 'On air: nothing yet.'; }
+  var mCtx = null, mPlaying = false;
+  function mHear() {
+    var t = mClean($('mtext').value); if (!t || mPlaying) return;
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    mCtx = mCtx || new AC(); if (mCtx.state === 'suspended') mCtx.resume();
+    var DOT = 0.086, at = mCtx.currentTime + 0.1;
+    t.split('').forEach(function (ch) {
+      if (ch === ' ') { at += DOT * 7 * 1.6; return; }
+      (MORSE[ch] || '').split('').forEach(function (s) {
+        var len = s === '.' ? DOT : DOT * 3, o = mCtx.createOscillator(), g = mCtx.createGain();
+        o.frequency.value = 700; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.2, at + 0.006); g.gain.setValueAtTime(0.2, at + len - 0.006); g.gain.linearRampToValueAtTime(0, at + len);
+        o.connect(g); g.connect(mCtx.destination); o.start(at); o.stop(at + len + 0.02); at += len + DOT;
+      });
+      at += DOT * 3 * 1.6 - DOT;
+    });
+    mPlaying = true; $('mhear').textContent = 'Playing…';
+    setTimeout(function () { mPlaying = false; $('mhear').textContent = 'Hear it first'; }, (at - mCtx.currentTime) * 1000);
+  }
+  on('mtext', 'input', mDraw);
+  on('mhear', 'click', mHear);
+  on('msend', 'click', function () {
+    var t = mClean($('mtext').value); if (!t) return;
+    $('msend').disabled = true; say('mmsg', 'Transmitting…');
+    post('/api/admin/morse', { text: t }).then(function (r) {
+      $('msend').disabled = false;
+      if (r.ok) { say('mmsg', 'On air. Open receivers play it within a few seconds.', 'ok'); mNow(r.json); }
+      else say('mmsg', r.json.error || 'Failed (' + r.status + ').', 'err');
+    });
+  });
+  on('mclear', 'click', function () {
+    post('/api/admin/morse', { text: '' }).then(function (r) { if (r.ok) { say('mmsg', 'Cleared. Nothing new will play.', 'ok'); mNow(null); } else say('mmsg', r.json.error || 'Failed.', 'err'); });
+  });
+  mDraw();
 
   /* ---------- recent launches (public page) ---------- */
   function recent() {

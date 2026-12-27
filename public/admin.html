@@ -54,6 +54,16 @@
       </section>
 
       <section class="panel">
+        <h2>Transmit in Morse</h2>
+        <p class="d">NIGHTJAR keys your message out in Morse on every open receiver within a few seconds: tones for anyone with sound on, the carrier pulsing on the band, and the letters decoding in the terminal. Visitors who arrive within 15 minutes hear it too, and anyone can replay the latest with the <code>morse</code> command.</p>
+        <label class="wide">Message<textarea id="mtext" maxlength="120" rows="2" placeholder="THE LEDGER IS OPEN"></textarea></label>
+        <p class="d"><span id="mcount">0 / 120</span>  <span id="mbad" class="err"></span></p>
+        <pre class="mprev" id="mprev" aria-label="Morse preview"></pre>
+        <div class="row"><button type="button" class="ghost" id="mhear">Hear it first</button><button type="button" id="msend">Transmit</button><button type="button" class="ghost warn" id="mclear">Clear message</button><span class="msg" id="mmsg" role="status"></span></div>
+        <p class="d" id="mnow">On air: –</p>
+      </section>
+
+      <section class="panel">
         <h2>Coins and sessions</h2>
         <p class="d">The newest coin drives the NIGHTJAR decode, unless <code>TOKEN_CA</code> is set. Preview story levels with <code>BREACH_LEVEL</code> (0 to 9). Showing now: <code id="showing">–</code></p>
         <div id="list"></div>

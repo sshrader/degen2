@@ -248,9 +248,9 @@
     var hud = { pct: document.getElementById('vpct'), warn: document.getElementById('vwarn'), rate: document.getElementById('vrate') }, lastLabel = '';
     function hudText() {
       var now = Date.now(); S.buyTimes = S.buyTimes.filter(function (x) { return now - x < 60000; });
-      if (hud.pct) hud.pct.textContent = S.idle ? 'no carrier' : S.bcast ? 'BROADCAST' : 'pad ' + S.cipher.toFixed(1) + '% decoded';
+      if (hud.pct) hud.pct.textContent = S.idle ? 'no carrier' : S.bcast ? (S.mode === 'morse' ? 'MORSE' : 'BROADCAST') : 'pad ' + S.cipher.toFixed(1) + '% decoded';
       if (hud.rate) hud.rate.textContent = S.buyTimes.length + ' on air / min';
-      if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? 'NIGHTJAR is reading' : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
+      if (hud.warn) { var storm = S.bursts.some(function (b) { return b.kind === 'storm'; }); hud.warn.hidden = !storm && !S.bcast; hud.warn.textContent = S.bcast ? (S.mode === 'morse' ? 'NIGHTJAR is keying' : 'NIGHTJAR is reading') : 'heavy static'; hud.warn.className = 'vwarn' + (S.bcast ? ' on' : ''); }
       var lab = 'Receiver view of the band around 6.977 megahertz. Pad ' + Math.round(S.cipher) + ' percent decoded. ' + S.buyTimes.length + ' signals in the last minute.';
       if (lab !== lastLabel) { cvs.setAttribute('aria-label', lab); lastLabel = lab; }
     }
@@ -265,7 +265,7 @@
     });
     document.addEventListener('mf:cipher', function (e) { var d = e.detail || {}; S.cipher = Math.max(0, Math.min(100, +d.pct || 0)); S.idle = !!d.idle; settle(10); });
     document.addEventListener('mf:level', function () { S.flash = 1; shake = 0.5; settle(20); });
-    document.addEventListener('nj:bcast', function (e) { var d = e.detail || {}; S.bcast = d.on ? 1 : 0; S.digit = d.digit == null ? -1 : d.digit; if (d.digit != null && d.digit >= 0) S.energy = Math.min(1, S.energy + 0.5); wake(); });
+    document.addEventListener('nj:bcast', function (e) { var d = e.detail || {}; S.bcast = d.on ? 1 : 0; S.mode = d.mode || ''; S.digit = d.digit == null ? -1 : d.digit; if (d.digit != null && d.digit >= 0) S.energy = Math.min(1, S.energy + 0.5); wake(); });
 
     /* the loop: only while the view can be seen */
     var seen = true, last = performance.now(), raf = 0, hudT = 0;

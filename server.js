@@ -223,9 +223,27 @@ async function liveSnap() {
   LAST_SNAP = snap;
   return { snap, b };
 }
+// ---- Morse: a message the admin keys out through NIGHTJAR. Every open receiver plays it once, within a poll or two. ----
+// Letters, digits, spaces and the usual Morse punctuation only, up to 120 characters. Kept per network in DATA_DIR.
+const MORSE_OK = /^[A-Z0-9 .,?'!\/()&:;=+\-_"$@]{1,120}$/;
+const morseFile = (c) => path.join(DATA_DIR, 'morse-' + c.cluster + '.json');
+function loadMorse(c) { try { const m = JSON.parse(fs.readFileSync(morseFile(c), 'utf8')); return m && m.text ? m : null; } catch (e) { return null; } }
+async function adminMorse(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 4096); if (!body) return;
+  const c = cfg();
+  const text = String(body.text || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const prev = loadMorse(c), id = (prev && prev.id ? prev.id : 0) + 1;
+  if (!text) { try { fs.unlinkSync(morseFile(c)); } catch (e) { /* nothing to clear */ } return send(res, 200, { ok: true, cleared: true }); }
+  if (!MORSE_OK.test(text)) return send(res, 400, { error: 'Use letters, numbers, spaces and . , ? \' ! / ( ) & : ; = + - _ " $ @ only, up to 120 characters.' });
+  const m = { id, text, at: Date.now() };
+  fs.writeFileSync(morseFile(c), JSON.stringify(m));
+  console.log('Morse #' + id + ' keyed: ' + text);
+  send(res, 200, Object.assign({ ok: true }, m));
+}
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
-  try { send(res, 200, (await liveSnap()).snap); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: loadMorse(cfg()) })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -237,8 +255,8 @@ async function logsApi(req, res) {
 // ---- share pages and link-preview images ----
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const SHARE = {
-  snipe: { min: 1, max: 2000000, big: (v) => v.toLocaleString('en-US'), line: (n) => n + ' intercepted packets' },
-  mine: { min: 3, max: 8, big: (v) => '0'.repeat(v) + '\u2026', line: (n) => n + ' computed a block' },
+  snipe: { min: 1, max: 2000000, big: (v) => v.toLocaleString('en-US'), line: (n) => n + ' strong signals caught' },
+  mine: { min: 3, max: 8, big: (v) => '0'.repeat(v) + '\u2026', line: (n) => n + ' forced a page' },
 };
 function shareOf(game, v, name) {
   const g = SHARE[game], n = Number(v);
@@ -297,6 +315,7 @@ function adminState(req, res) {
   send(res, 200, {
     cluster: c.cluster, maxBuy: c.maxBuy, program: chain.PROGRAMS[c.cluster], platformId: platformFor(c), ownPlatform: !!c.platformId,
     pump: c.pump, devnetProxy: c.cluster === 'devnet' && !!devnetRpc(), tokenCa: c.tokenCa || null, rows: sessions.concat(rows),
+    morse: loadMorse(c),
   });
 }
 
@@ -663,6 +682,7 @@ const ROUTES = {
   'POST /api/launch/release': (q, r) => releaseHold(q, r, true),
   'POST /api/admin/attach': adminAttach,
   'POST /api/admin/remove': adminRemove,
+  'POST /api/admin/morse': adminMorse,
 };
 const server = http.createServer(async (req, res) => {
   try {

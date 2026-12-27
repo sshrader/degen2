@@ -217,35 +217,59 @@
     if (d && d.coin) s += d.coin.mint;
     if (s.length > 40) rainPool = s.replace(/./g, function (ch) { return String(ch.charCodeAt(0) % 10); });
   }
+  // The transition: radio rings pulse out from the middle while stacked oscilloscope traces sweep the screen,
+  // their heights read from digits of the coin's real transaction signatures. Then every trace collapses into the
+  // one carrier line, which shrinks to a dot and blinks out, like an old tube switching off.
   function rain(ms) {
     var c = $('rain');
     if (calm || !ms) return Promise.resolve();
     c.hidden = false; c.classList.remove('fade');
-    var dpr = window.devicePixelRatio || 1, W = c.clientWidth || window.innerWidth, H = c.clientHeight || window.innerHeight;
+    var dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth || window.innerWidth, H = c.clientHeight || window.innerHeight;
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
     var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var size = W < 600 ? 15 : 19, cols = Math.ceil(W / size), rows = Math.ceil(H / size), heads = [], pool = rainPool || '0123456789', k = rnd(pool.length);
-    // Drops sit on a grid and start near the top, so the screen fills within half a second.
-    for (var i = 0; i < cols; i++) heads.push({ row: -rnd(Math.ceil(rows * 0.35)), every: 22 + rnd(40), acc: 0 });
-    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
-    var t0 = performance.now(), last = t0;
+    var gap = W < 600 ? 26 : 34, n = Math.max(8, Math.floor(H / gap)), pool = rainPool || '3141592653589793238462643383279502884197', k0 = rnd(pool.length);
+    var lines = [];
+    for (var i = 0; i < n; i++) {
+      var d = +pool[(k0 + i * 7) % pool.length] || 0;
+      lines.push({ amp: 0.25 + d / 9 * 0.75, freq: 0.008 + ((k0 + i) % 5) * 0.004 + d * 0.0006, speed: 2 + (d % 4) * 1.3, ph: i * 1.7, burst: (+pool[(k0 + i * 3 + 1) % pool.length] || 0) / 9 });
+    }
+    var cx = W / 2, cy = H / 2, t0 = performance.now(), last = t0, ringsT = [];
+    x.fillStyle = '#030409'; x.fillRect(0, 0, W, H);
     return new Promise(function (done) {
       (function tick(now) {
-        var dt = Math.min(50, now - last); last = now;
-        x.fillStyle = 'rgba(0,0,0,0.09)'; x.fillRect(0, 0, W, H);
-        x.font = size + 'px VT323, monospace'; x.textBaseline = 'top';
-        for (var i = 0; i < cols; i++) {
-          var h = heads[i]; h.acc += dt;
-          while (h.acc >= h.every) {
-            h.acc -= h.every;
-            if (h.row >= 0) { x.fillStyle = '#000'; x.fillRect(i * size, h.row * size, size, size); x.fillStyle = '#c98a35'; x.fillText(h.ch || '0', i * size, h.row * size); }
-            h.row++;
-            h.ch = pool[k++ % pool.length];
-            if (h.row >= 0) { x.fillStyle = '#000'; x.fillRect(i * size, h.row * size, size, size); x.fillStyle = '#fff3df'; x.fillText(h.ch, i * size, h.row * size); }
-            if (h.row > rows + rnd(rows)) h.row = -rnd(8);
+        var f = Math.min(1, (now - t0) / ms), t = (now - t0) / 1000;
+        last = now;
+        x.fillStyle = 'rgba(3, 4, 9, 0.35)'; x.fillRect(0, 0, W, H);
+        // Phases: spread out (0 to 0.18), full signal (to 0.68), collapse to the carrier (to 0.9), shrink to a dot (to 1).
+        var spread = f < 0.18 ? f / 0.18 : f < 0.68 ? 1 : f < 0.9 ? 1 - (f - 0.68) / 0.22 : 0;
+        var ease = spread * spread * (3 - 2 * spread), energy = f < 0.68 ? Math.min(1, f / 0.12) : Math.max(0, 1 - (f - 0.68) / 0.22);
+        var shrink = f < 0.9 ? 1 : Math.max(0, 1 - (f - 0.9) / 0.1);
+        // Rings from the mast, every quarter second while the signal is up.
+        if (f < 0.7 && (!ringsT.length || t - ringsT[ringsT.length - 1] > 0.25)) ringsT.push(t);
+        var maxR = Math.sqrt(cx * cx + cy * cy);
+        ringsT.forEach(function (rt) {
+          var a = (t - rt) / 1.6; if (a > 1) return;
+          x.strokeStyle = 'rgba(255, 181, 71,' + (0.35 * (1 - a) * Math.max(0.2, energy)).toFixed(3) + ')'; x.lineWidth = 2;
+          x.beginPath(); x.arc(cx, cy, a * maxR, 0, Math.PI * 2); x.stroke();
+        });
+        // The traces.
+        var half = (W / 2) * shrink;
+        lines.forEach(function (L, i) {
+          var off = (i - (n - 1) / 2) * gap * ease, y0 = cy + off, A = gap * 0.55 * L.amp * energy;
+          var hot = Math.abs(off) < 1 || (L.burst > 0.7 && energy > 0.5);
+          x.strokeStyle = hot ? '#ffe6bf' : 'rgba(255, 181, 71,' + (0.45 + 0.5 * L.amp).toFixed(2) + ')';
+          x.lineWidth = hot ? 2 : 1.4; x.beginPath();
+          for (var px = cx - half; px <= cx + half; px += 4) {
+            var u = (px - cx) / (W / 2), env = Math.pow(Math.max(0, 1 - u * u), 0.6);
+            // A carrier with bursts, like the station between groups.
+            var b = 0.4 + 0.6 * Math.pow(Math.abs(Math.sin(px * 0.004 + t * L.speed * 0.5 + L.ph)), 3);
+            var y = y0 + env * b * A * Math.sin(px * L.freq + t * L.speed * 3 + L.ph) + (Math.random() - 0.5) * 2 * energy;
+            if (px === cx - half) x.moveTo(px, y); else x.lineTo(px, y);
           }
-        }
-        if (now - t0 < ms) requestAnimationFrame(tick);
+          x.stroke();
+        });
+        if (f >= 0.9) { x.fillStyle = '#fff3df'; x.beginPath(); x.arc(cx, cy, 2 + 3 * shrink, 0, Math.PI * 2); x.fill(); }
+        if (f < 1) requestAnimationFrame(tick);
         else { c.classList.add('fade'); setTimeout(function () { c.hidden = true; c.classList.remove('fade'); }, 520); done(); }
       })(t0);
     });
@@ -428,6 +452,23 @@
     if (t.side === 'buy') out('>> page     ' + pad(who, 22) + pad('+' + solAmt(t.sol) + ' SOL', 13) + (t.sol >= 5 ? '\u25C6 strong signal' : accepted ? '[key received]' : 'page of the key'), 'h');
     else out('~~ static   ' + pad(who, 22) + pad('-' + solAmt(t.sol) + ' SOL', 13) + 'interference', 'w');
   }
+  // A new Morse message from the admin plays once on every open receiver, if it was keyed in the last 15 minutes.
+  var morseQueue = null;
+  function heardMorse(m) {
+    if (!m || !m.id || !window.NJ_RADIO) return;
+    var seen = store.get('morse', 0);
+    if (m.id <= seen) return;
+    store.set('morse', m.id);
+    if (Date.now() - m.at > 15 * 60000) return;
+    morseQueue = m; playQueued();
+  }
+  function playQueued() {
+    if (!morseQueue || running || window.NJ_RADIO.busy()) { if (morseQueue) setTimeout(playQueued, 2500); return; }
+    var m = morseQueue; morseQueue = null;
+    if (window.MF_APPS && window.MF_APPS.isOpen()) window.MF_APPS.close();
+    $('grant').hidden = true;
+    window.NJ_RADIO.morse(m.text, { at: m.at });
+  }
   function hookLive() {
     if (!window.MF_LIVE) return;
     window.MF_LIVE.on(function (d) {
@@ -442,6 +483,7 @@
       }
       if (b) seenLevel = b.level;
       apply(d);
+      heardMorse(d.morse);
       var trades = d.trades || [];
       var fresh = trades.filter(function (t) { return !tapeSeen[t.sig] && t.at >= tapeSince - 60000; }).reverse();
       trades.forEach(function (t) { tapeSeen[t.sig] = 1; });
@@ -458,7 +500,7 @@
   var COMMANDS = {
     help: function () {
       out('receiver:', 'h');
-      [['status', 'where the decode stands'], ['logs', 'the transmissions decoded so far'], ['listen', 'turn the station\u2019s sound on or off'], ['broadcast', 'hear tonight\u2019s broadcast now'],
+      [['status', 'where the decode stands'], ['logs', 'the transmissions decoded so far'], ['listen', 'turn the station\u2019s sound on or off'], ['broadcast', 'hear tonight\u2019s broadcast now'], ['morse', 'hear the last morse message again'],
        ['whoami', 'your receiver number'], ['ca', 'the contract address'], ['price', 'price, market cap, curve'], ['scan', 'safety scan of the coin'],
        ['freq <wallet>', 'find your own frequency on the band'], ['tape on|off', 'live pages and static in this log'], ['launch', 'launch your own coin'], ['run', 'tune in again from the top']].forEach(function (c) { out('  ' + pad(c[0], 12) + c[1], 'd'); });
       out('programs:', 'h');
@@ -513,6 +555,13 @@
     sudo: function () { out('NIGHTJAR does not take orders. it only reads.', 'w'); },
     listen: function () { if (window.NJ_RADIO) { var on = window.NJ_RADIO.toggle(); out('sound ' + (on ? 'on. pages chime, static crackles.' : 'off.'), 'd'); } },
     broadcast: function () { if (window.NJ_RADIO) window.NJ_RADIO.broadcast(true); },
+    morse: function (a) {
+      if (!window.NJ_RADIO) return;
+      if (a && a.trim()) { window.NJ_RADIO.morse(a.slice(0, 60), { local: true, force: true }); return; }
+      var m = D && D.morse;
+      if (!m) { out('no morse from NIGHTJAR yet. type morse <text> to practise your own (only you hear it).', 'd'); return; }
+      window.NJ_RADIO.morse(m.text, { at: m.at, force: true });
+    },
     freq: function (a) {
       a = (a || '').trim();
       if (!a) { out('NIGHTJAR: 6.977 MHz. every night 03:00 UTC. on air ' + fmt(nightsOnAir()) + ' nights.', 'h'); out('type freq <your wallet address> to find your own frequency on the band.', 'd'); return; }

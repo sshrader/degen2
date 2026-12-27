@@ -156,6 +156,56 @@
   }
   var rp = $('replay'); if (rp) rp.addEventListener('click', function () { broadcast(true); });
 
+  /* ---------- Morse: messages the admin keys out through the station ---------- */
+  var MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
+    0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.',
+    '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--', '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...', ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-', '"': '.-..-.', '$': '...-..-', '@': '.--.-.' };
+  var DOT = 86; // about 14 words per minute; gaps between letters and words are stretched so it is easier to follow
+  function tone(ms) {
+    if (!ctx) return;
+    var t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 700;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22, t + 0.006); g.gain.setValueAtTime(0.22, t + ms / 1000 - 0.006); g.gain.linearRampToValueAtTime(0, t + ms / 1000);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + ms / 1000 + 0.02);
+  }
+  function emitKey(down) { try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: true, digit: down ? 1 : -1, mode: 'morse' } })); } catch (e) { /* fine */ } }
+  async function morse(text, opts) {
+    opts = opts || {};
+    text = String(text || '').toUpperCase().replace(/\s+/g, ' ').trim();
+    if (!text || reading) return false;
+    reading = true;
+    var audible = on, restore = false;
+    if (opts.force && !on && build()) { if (ctx.state === 'suspended') ctx.resume(); fade(0.6, 0.2); on = true; audible = true; restore = true; }
+    var term = window.NJ_TERM;
+    if (term) term.out(opts.local ? 'local practice: morse' : 'NIGHTJAR  6.977 MHz  incoming morse' + (opts.at ? '  ' + new Date(opts.at).toISOString().slice(11, 16) + ' UTC' : ''), opts.local ? 'h' : 'big alert');
+    if (!audible && !opts.local && window.MF_APPS) window.MF_APPS.kit.toast('NIGHTJAR is keying a message. Turn sound on to hear it.');
+    var codeLine = term ? term.out('', 'h mc') : null, textLine = term ? term.out('', 'bc') : null, codeSoFar = '', textSoFar = '';
+    function show() {
+      if (codeLine) codeLine.textContent = codeSoFar; if (textLine) textLine.textContent = textSoFar + '\u2588';
+      if (codeLine) codeLine.parentNode.scrollTop = codeLine.parentNode.scrollHeight;
+    }
+    await wait(500);
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (ch === ' ') { codeSoFar += ' / '; textSoFar += ' '; show(); await wait(DOT * 7 * 1.6); continue; }
+      var code = MORSE[ch]; if (!code) continue;
+      for (var k = 0; k < code.length; k++) {
+        var len = code[k] === '.' ? DOT : DOT * 3;
+        emitKey(true); if (audible) tone(len);
+        codeSoFar += code[k]; show();
+        await wait(len); emitKey(false); await wait(DOT);
+      }
+      codeSoFar += ' '; textSoFar += ch; show();
+      await wait(DOT * 3 * 1.6);
+    }
+    if (textLine) textLine.textContent = textSoFar;
+    if (term) term.out(opts.local ? 'end of practice.' : 'end of message. type morse to hear it again.', 'd');
+    try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: false, digit: null } })); } catch (e) { /* fine */ }
+    if (restore) { on = false; fade(0, 1); setBtn(); }
+    reading = false;
+    return true;
+  }
+
   // The countdown in the status bar, and the broadcast itself at 03:00 UTC for anyone with the page open.
   var target = nextAt(Date.now());
   function tick() {
@@ -171,7 +221,7 @@
 
   window.NJ_RADIO = {
     enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
-    broadcast: broadcast, groups: groups,
+    broadcast: broadcast, groups: groups, morse: morse, busy: function () { return reading; },
     wave: function () { if (!analyser || !on) return null; analyser.getByteTimeDomainData(waveBuf); return waveBuf; }
   };
 })();
