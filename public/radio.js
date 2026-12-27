@@ -1,0 +1,177 @@
+// The station's sound, made live in the browser with the Web Audio API (no audio files).
+// Off until the visitor turns it on (TUNE IN in the intro, the sound button, or the listen command).
+//   - a shortwave hiss under everything
+//   - a real buy rings a bell, pitched from the buyer's wallet; a whale rings a chord
+//   - a real sell is a crackle of static
+//   - a page decoding plays NIGHTJAR's nine falling chimes
+// And the nightly broadcast: at 03:00 UTC, while the page is open, the receiver plays the chimes and reads five-digit
+// groups built from that day's real numbers (frequency, night number, pad %, receivers, and groups from the coin's
+// address and the date, the same for everyone). The replay button plays tonight's broadcast at any time.
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem('nj:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem('nj:' + k, JSON.stringify(v)); } catch (e) { /* convenience only */ } }
+  };
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ctx = null, master = null, analyser = null, hiss = null, whistle = null, on = false, waveBuf = null, lastChime = 0, reading = false;
+  // A minor pentatonic over two octaves: any two notes sound fine together.
+  var SCALE = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99];
+
+  function build() {
+    if (ctx || !AC) return !!ctx;
+    ctx = new AC();
+    var comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
+    master = ctx.createGain(); master.gain.value = 0;
+    analyser = ctx.createAnalyser(); analyser.fftSize = 512; waveBuf = new Uint8Array(analyser.fftSize);
+    master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+    // Shortwave hiss: looping noise through a band-pass whose centre wanders.
+    var len = ctx.sampleRate * 2, nb = ctx.createBuffer(1, len, ctx.sampleRate), ch = nb.getChannelData(0);
+    for (var i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    hiss = ctx.createBufferSource(); hiss.buffer = nb; hiss.loop = true;
+    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.6;
+    var hg = ctx.createGain(); hg.gain.value = 0.035;
+    var lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 700; lfo.connect(lg); lg.connect(bp.frequency); lfo.start();
+    hiss.connect(bp); bp.connect(hg); hg.connect(master); hiss.start();
+    // A faint heterodyne whistle that drifts, like a receiver slightly off the carrier.
+    whistle = ctx.createOscillator(); whistle.type = 'sine'; whistle.frequency.value = 620;
+    var wg = ctx.createGain(); wg.gain.value = 0.0035; whistle.connect(wg); wg.connect(master); whistle.start();
+    var wl = ctx.createOscillator(), wlg = ctx.createGain(); wl.frequency.value = 0.07; wlg.gain.value = 40; wl.connect(wlg); wlg.connect(whistle.frequency); wl.start();
+    return true;
+  }
+  function fade(to, s) { if (!master) return; var t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(to, t + (s || 0.4)); }
+
+  function bell(freq, when, vol, dur) {
+    if (!ctx) return;
+    var t = when || ctx.currentTime;
+    [[1, 1], [2.76, 0.35], [5.4, 0.12]].forEach(function (p) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq * p[0];
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * p[1], t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 1.6) / p[0] * 1.4);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + (dur || 1.6) * 1.5);
+    });
+  }
+  function crackle(size) {
+    if (!ctx) return;
+    var t = ctx.currentTime, d = 0.25 + Math.min(0.9, size * 0.08), len = Math.floor(ctx.sampleRate * d), b = ctx.createBuffer(1, len, ctx.sampleRate), c = b.getChannelData(0);
+    // Gated noise: bursts and gaps, the sound of interference.
+    var gate = 1;
+    for (var i = 0; i < len; i++) { if (i % 300 === 0) gate = Math.random() < 0.55 ? Math.random() : 0; c[i] = (Math.random() * 2 - 1) * gate * (1 - i / len); }
+    var s = ctx.createBufferSource(); s.buffer = b;
+    var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+    var g = ctx.createGain(); g.gain.value = Math.min(0.5, 0.18 + size * 0.03);
+    s.connect(hp); hp.connect(g); g.connect(master); s.start(t);
+  }
+  function hashOf(str) { var h = 2166136261; str = String(str || ''); for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function chimes(when) {
+    // Nine falling notes: NIGHTJAR's preamble.
+    var t = when || ctx.currentTime + 0.05;
+    for (var i = 0; i < 9; i++) bell(SCALE[9 - i] , t + i * 0.32, 0.22, 1.4);
+    return t + 9 * 0.32;
+  }
+
+  /* ---------- on and off ---------- */
+  function setBtn() { var b = $('snd'); if (!b) return; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.textContent = on ? 'sound on' : 'sound off'; b.classList.toggle('on', on); }
+  function enable() {
+    if (!build()) return false;
+    if (ctx.state === 'suspended') ctx.resume();
+    on = true; fade(0.6, 0.8); store.set('sound', true); setBtn(); return true;
+  }
+  function disable() { on = false; fade(0, 0.3); store.set('sound', false); setBtn(); if (window.speechSynthesis) window.speechSynthesis.cancel(); }
+  function toggle() { if (on) disable(); else enable(); return on; }
+  var snd = $('snd'); if (snd) snd.addEventListener('click', toggle);
+  setBtn();
+  // Be polite in the background: silence when the tab is hidden, back on when it returns.
+  document.addEventListener('visibilitychange', function () { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on || reading) ctx.resume(); });
+
+  /* ---------- trades ---------- */
+  document.addEventListener('mf:wire', function (e) {
+    if (!on || !ctx || document.hidden) return;
+    var d = e.detail || {}, tr = d.t || {}, now = performance.now();
+    if (now - lastChime < 110) return; lastChime = now;
+    var v = +tr.sol || 0.2;
+    if (d.kind === 'sell') crackle(v);
+    else if (d.kind === 'whale') { var f = SCALE[hashOf(tr.wallet) % 5]; bell(f, 0, 0.3, 2.4); bell(f * 1.5, ctx.currentTime + 0.06, 0.2, 2.2); bell(f * 2, ctx.currentTime + 0.12, 0.16, 2.0); }
+    else if (d.kind === 'buy') bell(SCALE[hashOf(tr.wallet) % SCALE.length], 0, Math.min(0.28, 0.1 + Math.log(1 + v) * 0.08), 1.6);
+    else if (d.kind === 'mine') bell(SCALE[7], 0, 0.12, 1.2);
+  });
+  document.addEventListener('mf:level', function () { if (on && ctx && !document.hidden) chimes(); });
+
+  /* ---------- the nightly broadcast ---------- */
+  function utcDay(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); }
+  function nextAt(now) { var d = new Date(now), t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 3, 0, 0); return t <= now ? t + 86400000 : t; }
+  function p5(n) { n = Math.max(0, Math.floor(n)) % 100000; return ('00000' + n).slice(-5); }
+  // Tonight's groups: the same for every receiver, built from the coin's real numbers and the date.
+  function groups() {
+    var D = window.NJ_TERM && window.NJ_TERM.data(), b = D && D.breach, mint = D && D.coin ? D.coin.mint : 'NO-CARRIER';
+    var day = utcDay(Date.now() - 3 * 3600000), night = Math.floor((Date.now() - Date.UTC(1977, 8, 2, 3)) / 86400000) + 1, h = hashOf(mint + day);
+    var g = ['06977', p5(night), p5(b ? b.cipher * 100 : 0), p5(b && b.nodes != null ? b.nodes : (b ? b.operators : 0))];
+    for (var i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; g.push(p5(h)); }
+    g.push('00000');
+    return g;
+  }
+  var WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  function voice() {
+    var vs = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    return vs.filter(function (v) { return /^en/i.test(v.lang) && /female|samantha|zira|susan|karen|moira|tessa|serena|google uk english female/i.test(v.name); })[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
+  }
+  function say(digit) {
+    return new Promise(function (ok) {
+      if (!window.speechSynthesis || !on) { if (ctx && on) bell(330 + digit * 22, 0, 0.18, 0.4); setTimeout(ok, 520); return; }
+      var u = new SpeechSynthesisUtterance(WORDS[digit]); var v = voice(); if (v) u.voice = v;
+      u.rate = 0.72; u.pitch = 0.55; u.volume = 0.9;
+      var done = false, fin = function () { if (!done) { done = true; setTimeout(ok, 140); } };
+      u.onend = fin; u.onerror = fin; setTimeout(fin, 1500);
+      window.speechSynthesis.speak(u);
+    });
+  }
+  function emit(onAir, digit) { try { document.dispatchEvent(new CustomEvent('nj:bcast', { detail: { on: onAir, digit: digit } })); } catch (e) { /* fine */ } }
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  async function broadcast(manual) {
+    if (reading) return; reading = true;
+    var audible = on;
+    // A replay is a click, so it may play aloud even when sound is off; the setting itself is left as it was.
+    if (manual && !on && build()) { if (ctx.state === 'suspended') ctx.resume(); fade(0.6, 0.3); on = true; audible = true; var restore = true; }
+    var term = window.NJ_TERM, g = groups();
+    if (term) term.out((manual ? 'replay: ' : '') + 'NIGHTJAR  6.977 MHz  ' + new Date().toISOString().slice(0, 10) + '  03:00 UTC', 'big alert');
+    if (!audible && window.MF_APPS) window.MF_APPS.kit.toast('NIGHTJAR is reading. Turn sound on to hear it.');
+    emit(true, -1);
+    if (audible && ctx) { var end = chimes(); await wait((end - ctx.currentTime) * 1000 + 600); } else await wait(2400);
+    var line = term ? term.out('', 'h bc') : null;
+    for (var i = 0; i < g.length; i++) {
+      for (var k = 0; k < 5; k++) {
+        var dg = +g[i][k]; emit(true, dg);
+        if (line) { line.textContent = g.slice(0, i).join(' ') + (i ? ' ' : '') + g[i].slice(0, k + 1); line.parentNode.scrollTop = line.parentNode.scrollHeight; }
+        if (audible) await say(dg); else await wait(380);
+        emit(true, -1);
+      }
+      await wait(audible ? 650 : 320);
+    }
+    if (audible && ctx) { bell(SCALE[2], 0, 0.2, 1.8); await wait(500); bell(SCALE[0], 0, 0.2, 2.2); }
+    if (term) term.out('end of broadcast. see you at 03:00.', 'd');
+    emit(false, null);
+    if (restore) { on = false; fade(0, 1.5); setBtn(); }
+    reading = false;
+  }
+  var rp = $('replay'); if (rp) rp.addEventListener('click', function () { broadcast(true); });
+
+  // The countdown in the status bar, and the broadcast itself at 03:00 UTC for anyone with the page open.
+  var target = nextAt(Date.now());
+  function tick() {
+    var now = Date.now(), left = target - now, el = $('bcastin');
+    if (left <= 0) { target = nextAt(now + 1000); if (left > -60000) broadcast(false); }
+    if (el) {
+      var s = Math.max(0, Math.floor((target - Date.now()) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+      el.textContent = reading ? 'on air' : h ? h + 'h ' + (m < 10 ? '0' : '') + m + 'm' : m + 'm ' + ('0' + (s % 60)).slice(-2) + 's';
+    }
+  }
+  setInterval(tick, 1000); tick();
+  if (window.speechSynthesis) { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = function () { window.speechSynthesis.getVoices(); }; }
+
+  window.NJ_RADIO = {
+    enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
+    broadcast: broadcast, groups: groups,
+    wave: function () { if (!analyser || !on) return null; analyser.getByteTimeDomainData(waveBuf); return waveBuf; }
+  };
+})();

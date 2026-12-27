@@ -1,0 +1,83 @@
+# NIGHTJAR
+
+A meme coin with a story you can hear. Every night at 03:00 UTC since 1977, a numbers station called NIGHTJAR has read groups of five numbers on 6.977 MHz and gone silent. Last month it read a Solana address. The site is a receiver: visitors tune in, join the listening array, and decode the station's one-time pad. The decode runs on the coin's real numbers.
+
+| Coin | Story |
+|---|---|
+| Bonding curve % | How much of the one-time pad is decoded |
+| 20 / 40 / 60 / 80 % | Pages 1 to 4 decode, each unlocking a transmission |
+| Graduation | NIGHTJAR speaks in plain voice |
+| $250K / $1M / $5M / $25M market cap | Second carrier, the buoy, below the buoy, sign-off |
+| A buy | A page of the key: a bright peak at the buyer's own frequency, a bell, a radio ring in the array |
+| A sell | Static: a cyan smear across the band and a crackle |
+| A buy of 5 SOL or more | A strong signal; a sell of 5 SOL or more is a storm of static |
+| Holders | Receivers in the array |
+
+NIGHTJAR, its receivers and R-0 are fiction, and the site says so in the status bar, the `about` command, the transmissions and the end screen. Keep it that way: the coin is a meme with no utility and no promises.
+
+## What a visitor sees
+
+- **The intro** (first visit, or `?intro`): a tuning dial sweeps the shortwave band through static and locks on 6.977 MHz while the story types out. TUNE IN starts the sound; TURN IT OFF shows a 1999 "weather beacon" page that insists the numbers are weather.
+- **The receiver view** (`public/receiver.js`, three.js): a live 3D waterfall of the band, the way a radio receiver draws it. The middle ridge is NIGHTJAR's carrier, as tall as the curve is full. Every wallet has its own frequency (from its address, the same on every device), so a real buy rises as a peak in that wallet's spot with its amount floating above it. Sells smear static; faint background signals drift so the band is never dead. A glowing line marks "now"; time runs toward the horizon. Corner instruments: an oscilloscope (the real audio when sound is on) and a **signal meter**, the share of the last five minutes' volume that was buys.
+- **Sound** (`public/radio.js`, Web Audio, no files): shortwave hiss, a bell for each buy (pitched by wallet; a chord for whales), a crackle for each sell, the nine falling chimes when a page decodes. Off until the visitor turns it on; silent when the tab is hidden.
+- **The nightly broadcast**: a countdown in the status bar. At 03:00 UTC, everyone with the page open hears the chimes and a voice (the browser's speech) read eight five-digit groups built from that day's real numbers: the frequency, the night number since 1977, the pad %, the receiver count, three groups from the coin address and the date (the same for everyone), and a closing 00000. **replay broadcast** plays tonight's at any time.
+- **Find your frequency**: `freq <wallet>` shows where a holder's wallet sits on the band and marks it in cyan; their buys rise there. Saved on that device only.
+- **Instruments**: the one-time pad (digit groups that decode with the curve), the pages list, and the array (receivers; each buy sends a radio ring out from the mast).
+- **Transmissions**: open ones in full, the next one decrypting letter by letter as the curve approaches it (never more than 75%, and the server never sends the hidden letters), the rest encrypted.
+- **Dock**: decode status (price, curve, safety scan, live pages and static), transmissions, replay broadcast, catch signals (arcade game with leaderboard), brute-force a page (real SHA-256 proof-of-work in the browser), receivers (leaderboards and badges), **launch a coin** (the public launcher), and the coin's ticker (contract address and trade link).
+- **Terminal**: `help`, `status`, `logs`, `listen`, `broadcast`, `freq`, `whoami`, `ca`, `price`, `scan`, `tape`, `launch`, `about`, `run`.
+- **Share cards**: `/og.png` is the link preview (NIGHTJAR, a waveform, and the decode % once the coin is live); game scores share as their own cards.
+
+Phones get a lighter 3D scene. With reduced motion on, nothing moves on its own: the view shows still frames that update on each trade. Without WebGL the 2D instruments carry on.
+
+## Settings
+
+| Name | Meaning |
+|---|---|
+| `ADMIN_TOKEN` | unlocks `/admin`. Without it every launch call answers 503 |
+| `CLUSTER` | `mainnet`, anything else is devnet |
+| `RPC_URL` | private mainnet RPC, kept on the server and reached only by the admin |
+| `DEVNET_RPC_URL` | private devnet RPC (optional; the public one limits sending) |
+| `PUBLIC_URL` | the site's https address, written into coin metadata |
+| `TOKEN_CA`, `TOKEN_SYMBOL` | the coin that drives the decode. If unset, the newest coin launched from `/admin` |
+| `BREACH_LEVEL` | opens story levels by hand, 0 to 9 (previews and tests). Remove it before going live |
+| `PLATFORM_ID` | your LaunchLab platform account (create it on `/admin` under Fees) |
+| `PLATFORM_WALLET` | receives the platform share of pump.fun creator fees; defaults to `C8BdBLW1GdnCR86nSpcfRMbshvHqwKq9qSTTdSn71AeV` |
+| `PUMP_PLATFORM_BPS` | that share in basis points, default 100 (1% of creator fees), at most 1000 |
+| `PUBLIC_LAUNCH` | `off` turns off the public launcher at `/launch`. On by default |
+| `PINATA_JWT` | a Pinata API key (JWT) that can write files. When set, the coin image and metadata are pinned as **public** IPFS files and the coin's on-chain link points there, so it never depends on this server. Unset: kept in `DATA_DIR` and served from here |
+| `PINATA_GATEWAY` | optional IPFS host for those links, e.g. `yourname.mypinata.cloud`. Default `ipfs.io` |
+| `DATA_DIR` | where data is kept (`/data` if present) |
+
+## How a launch works
+
+1. `/admin` takes the admin token. Every launch request and the RPC proxy check it; 20 wrong tokens in an hour lock that address out.
+2. The wallet signs a free sign-in message; the server opens a session for one coin and saves its image and metadata.
+3. The browser builds the launch with the Raydium or pump.fun SDK and checks it before signing (`src/guard.js`, `src/guard-pump.js`): only this coin, no more SOL than the first buy, and on pump.fun exactly the fee split shown.
+4. It is dry run, then the wallet approves it.
+5. The server reads the launch from the chain before listing it. The newest listed coin becomes the terminal's payoff.
+
+## The live coin
+
+The coin the receiver shows (`TOKEN_CA`, else the newest coin launched from `/admin`) gets real numbers, read by the server and shared by every visitor (`live.js`, `GET /api/live`):
+
+- **Bonding curve** progress and SOL raised, for pump.fun and LaunchLab coins, read from the chain.
+- **Price, market cap, liquidity, 24h volume** from DexScreener once the coin has a pair (mainnet). Before that, price and market cap come from the curve, in SOL, or in dollars using SOL's price from Coinbase, CoinGecko or Binance.
+- **Safety scan**: mint and freeze authority, the dev wallet's share, the top 10 wallets' share (the curve left out), and wallets that bought in the launch block.
+- **Buys and sells**, read from the transactions that touch the coin. Transfers without SOL going the other way are left out. The dev's trades are tagged.
+- **Holder count** only on a Helius `RPC_URL`.
+
+It polls about every 6 seconds for trades and every minute for the chain, and only while someone has had the page open in the last 90 seconds. Use a private `RPC_URL` on mainnet; the public one rate-limits.
+
+Where it shows: the ticker in the status bar, the decode status program, the 3D receiver view and its sound, and the terminal, where real buys print as `>> page` lines and sells as `~~ static` (`tape off` stops them), plus `scan` and `price`.
+
+## Share cards
+
+Every game result has **Share on X** and **Copy link**. The link (`/s/<game>/<score>/<handle>`) is a page with a 1200 × 630 preview image (`/og/...png`) showing the score, drawn on the server in the receiver look (`card.js`, VT323 glyphs in `assets/vt323-atlas.json`). The home page's preview is `/og.png`: NIGHTJAR over a waveform, the decode % once the coin is live, and the ticker. Set `PUBLIC_URL` so preview links point at your domain.
+
+## Launch your own coin (`/launch`)
+
+The **launch a coin** button in the dock (or the `launch` command) opens `/launch`, where any visitor can launch their own coin on pump.fun or Raydium LaunchLab from their own wallet. It runs the same checked, dry-run launch as `/admin`, with your fees built in: LaunchLab coins must use your `PLATFORM_ID` platform, and pump.fun coins must give `PLATFORM_WALLET` its `PUMP_PLATFORM_BPS` share of creator fees, or the server will not confirm them.
+
+Visitor coins are kept in their own list (`DATA_DIR/public-<network>.json`) and shown under Recent launches. They never become the coin that drives NIGHTJAR. Their metadata does not link to this site, and names or tickers that copy the site's coin (`NIGHTJAR`, `TOKEN_SYMBOL`) are refused. Sign-ins, uploads and RPC calls are rate limited per address. While public launches are on, the RPC proxy answers visitors too (the launch needs it), limited to the calls a launch makes; with `PUBLIC_LAUNCH=off` it is admin only again.
+
