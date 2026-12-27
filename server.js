@@ -262,6 +262,16 @@ async function adminInterrupt(req, res) {
   console.log('Interruption #' + id + ': ' + text);
   send(res, 200, Object.assign({ ok: true }, m));
 }
+// ---- Broadcast now: the admin makes every open receiver play the broadcast at once (played once per id, for 10 minutes). ----
+const bcastFile = (c) => path.join(DATA_DIR, 'bcast-' + c.cluster + '.json');
+function loadBcast(c) { try { return JSON.parse(fs.readFileSync(bcastFile(c), 'utf8')); } catch (e) { return null; } }
+function adminBcast(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const c = cfg(), prev = loadBcast(c), m = { id: (prev && prev.id ? prev.id : 0) + 1, at: Date.now() };
+  fs.writeFileSync(bcastFile(c), JSON.stringify(m));
+  console.log('Broadcast now #' + m.id);
+  send(res, 200, Object.assign({ ok: true }, m));
+}
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
 const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
 const features = () => ({ listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
@@ -278,7 +288,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f, listening: f.listeners ? nowListening : null })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(); send(res, 200, Object.assign({}, (await liveSnap()).snap, { morse: f.morse ? loadMorse(c) : null, interrupt: f.interrupts ? loadInterrupt(c) : null, features: f, listening: f.listeners ? nowListening : null, bcastNow: f.broadcast ? loadBcast(c) : null })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -723,6 +733,7 @@ const ROUTES = {
   'POST /api/admin/remove': adminRemove,
   'POST /api/admin/morse': adminMorse,
   'POST /api/admin/interrupt': adminInterrupt,
+  'POST /api/admin/broadcast': adminBcast,
 };
 const server = http.createServer(async (req, res) => {
   try {

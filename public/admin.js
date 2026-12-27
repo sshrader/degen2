@@ -153,6 +153,10 @@
   });
   on('iclear', 'click', function () { post('/api/admin/interrupt', { text: '' }).then(function (r) { if (r.ok) { say('imsg', 'Cleared.', 'ok'); iNow(null); } else say('imsg', r.json.error || 'Failed.', 'err'); }); });
   iDraw();
+  on('bnow', 'click', function () {
+    $('bnow').disabled = true;
+    post('/api/admin/broadcast', {}).then(function (r) { $('bnow').disabled = false; say('bmsg', r.ok ? 'On air. Open receivers start within a few seconds.' : (r.json.error || 'Failed.'), r.ok ? 'ok' : 'err'); });
+  });
 
   /* ---------- recent launches (public page) ---------- */
   function recent() {

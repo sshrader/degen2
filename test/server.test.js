@@ -231,6 +231,10 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
 
   check('a codebreaker card names the night', (await (await fetch(base + '/s/code/18015/neo')).text()).includes('neo broke night 18,015'));
 
+  check('broadcast now needs the admin token', (await post('/api/admin/broadcast', {}, { admin: false })).status === 401);
+  const bn = await post('/api/admin/broadcast', {});
+  check('broadcast now reaches every receiver', bn.status === 200 && (await (await fetch(base + '/api/live')).json()).bcastNow.id === bn.json.id);
+
   // Leaderboard.
   const sc = async (body) => post('/api/scores', body, { admin: false });
   check('a good score is posted', (await sc({ game: 'snipe', name: 'neo', score: 1200 })).json.rank === 1);
