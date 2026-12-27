@@ -95,7 +95,11 @@
     if (F.sound === false) return false;
     if (!build()) return false;
     if (ctx.state === 'suspended') ctx.resume();
-    on = true; fade(0.6, 0.8); store.set('sound', true); setBtn(); return true;
+    on = true; fade(0.6, 0.8); store.set('sound', true); setBtn();
+    // iPhone only lets a page speak after it has spoken once during a tap: a silent word unlocks it.
+    try { if (window.speechSynthesis && !window.speechSynthesis.speaking) { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } } catch (e) { /* fine */ }
+    if (PRE) loadVoice();
+    return true;
   }
   function disable() { on = false; fade(0, 0.3); store.set('sound', false); setBtn(); if (window.speechSynthesis) window.speechSynthesis.cancel(); }
   function toggle() { if (on) disable(); else enable(); return on; }
@@ -217,7 +221,9 @@
       u.rate = 0.82; u.pitch = 0.5; u.volume = 0.95;
       var done = false, fin = function () { if (!done) { done = true; ok(); } };
       u.onend = fin; u.onerror = fin; setTimeout(fin, est * 2.5);
-      window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+      // Chrome can drop a line spoken right after cancel(), so cancel only if something is talking, and wait a beat.
+      var ss = window.speechSynthesis;
+      if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(function () { ss.speak(u); }, 80); } else ss.speak(u);
     });
   }
   function hush() { if (window.speechSynthesis) window.speechSynthesis.cancel(); }
@@ -365,6 +371,7 @@
     PRE = p && p.left > 0 ? p : null;
     preDeadline = PRE ? Date.now() + PRE.left : 0;
     window.NJ_PRE = PRE ? { deadline: preDeadline, every: PRE.every } : null;
+    if (PRE && ctx) loadVoice();
     if (PRE && !was) { wentLive = false; finalDone = false; prevLeft = null; recNext((10 + Math.random() * 15) * 1000); }
     if (p && p.left <= 0 && p.left > -60000 && !wentLive && was) goLive();
   }
@@ -374,8 +381,39 @@
     if (on && ctx) crackle(5);
     try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
     if (window.NJ_TERM) window.NJ_TERM.out('~ the carrier is back. NIGHTJAR is on air.', 'big');
-    if (window.NJ_INTERRUPT) setTimeout(function () { window.NJ_INTERRUPT.show('NIGHTJAR IS ON AIR. ALL RECEIVERS, TUNE TO 6.977.', 'THE CARRIER IS BACK'); }, 1800);
+    if (window.NJ_INTERRUPT) setTimeout(function () { window.NJ_INTERRUPT.show('NIGHTJAR IS ON AIR. ALL RECEIVERS, TUNE TO 6.977.', 'THE CARRIER IS BACK', 'live'); }, 1800);
   }
+  /* ---------- the station's recorded voice (public/voice, built by tools/make-voice.py) ----------
+     Recorded clips play through Web Audio, so they sound wherever the chimes do; the browser's speech engine is the fallback. */
+  var VOICE = {}, voiceLoading = null;
+  function loadVoice() {
+    if (voiceLoading || !ctx) return voiceLoading;
+    voiceLoading = fetch('/voice/index.json').then(function (r) { return r.json(); }).then(function (list) {
+      return Promise.all(list.map(function (k) {
+        return fetch('/voice/' + k + '.mp3').then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+          return new Promise(function (res) { ctx.decodeAudioData(ab, function (b) { VOICE[k] = b; res(); }, function () { res(); }); });
+        }).catch(function () { /* that clip falls back to speech */ });
+      }));
+    }).catch(function () { voiceLoading = null; });
+    return voiceLoading;
+  }
+  // Play a clip and resolve when it ends; with no clip, speak the fallback text instead.
+  function clip(key, fallback) {
+    if (F.voice === false) return speak(fallback, false);
+    if (on && ctx && VOICE[key]) {
+      var src = ctx.createBufferSource(), g = ctx.createGain(), d = VOICE[key].duration;
+      src.buffer = VOICE[key]; g.gain.value = 0.95; src.connect(g); g.connect(master); src.start(ctx.currentTime + 0.02);
+      return new Promise(function (ok) { var done = false, fin = function () { if (!done) { done = true; ok(); } }; src.onended = fin; setTimeout(fin, d * 1000 + 400); });
+    }
+    if (on && !voiceLoading) loadVoice();
+    return speak(fallback, true);
+  }
+  function word(n) { // a single number in the final count: the clip, else a quick spoken word
+    if (!on || F.voice === false) return;
+    if (ctx && VOICE['n-' + n]) { clip('n-' + n, n); return; }
+    if (window.speechSynthesis) { var u = new SpeechSynthesisUtterance(n); var v = voice(); if (v) u.voice = v; u.rate = 1; u.pitch = 0.5; var ss = window.speechSynthesis; if (ss.speaking || ss.pending) ss.cancel(); ss.speak(u); }
+  }
+
   /* ---------- countdown broadcasts: at each mark before go-live, every open receiver hears the station count down ---------- */
   // [minutes before go-live, spoken, also show it full screen]
   var MARKS = [[2160, 'thirty six hours'], [1800, 'thirty hours'], [1440, 'twenty four hours', 1], [1080, 'eighteen hours'], [720, 'twelve hours', 1], [540, 'nine hours'], [360, 'six hours', 1],
@@ -386,12 +424,13 @@
     if (term) term.out('~ NIGHTJAR, countdown: ' + text + (big ? ' all receivers, stand by.' : ''), big ? 'big' : 'amb');
     try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
     // The big marks go full screen, and the full-screen card reads itself aloud, so the station only rings the chimes first.
-    var show = function () { if (big && window.NJ_INTERRUPT) window.NJ_INTERRUPT.show('THE CARRIER RETURNS IN ' + words.toUpperCase() + '. ALL RECEIVERS, STAND BY.', 'COUNTDOWN'); };
+    var key = words.replace(/ /g, '-');
+    var show = function () { if (big && window.NJ_INTERRUPT) window.NJ_INTERRUPT.show('THE CARRIER RETURNS IN ' + words.toUpperCase() + '. ALL RECEIVERS, STAND BY.', 'COUNTDOWN', 'big-' + key); };
     if (!on || !ctx) { show(); return; }
     reading = true; emit(true, 1, 'countdown');
     try {
       crackle(3); var end = chimes(); await wait(Math.max(0, (end - ctx.currentTime) * 1000) + 300);
-      if (!big) await speak('nightjar. ' + text, F.voice !== false);
+      if (!big) await clip('cd-' + key, 'nightjar. ' + text);
     } finally { emit(false, null); reading = false; }
     show();
   }
@@ -404,12 +443,12 @@
       for (var n = Math.min(10, Math.ceil(left / 1000)); n >= 1; n--) {
         var t0 = Date.now();
         if (line) line.textContent = head + n + '…';
-        if (on && ctx) { bell(n <= 3 ? 880 : 660, 0, 0.2, 0.25); if (F.voice !== false && window.speechSynthesis) { var u = new SpeechSynthesisUtterance(COUNT[n]); var v = voice(); if (v) u.voice = v; u.rate = 1; u.pitch = 0.5; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } }
+        if (on && ctx) { bell(n <= 3 ? 880 : 660, 0, 0.2, 0.25); word(COUNT[n]); }
         await wait(preDeadline ? Math.max(0, preDeadline - (n - 1) * 1000 - Date.now()) : Math.max(0, 1000 - (Date.now() - t0)));
       }
       // zero, right on time, and straight into go-live
       if (line) line.textContent = head + '0';
-      if (on && ctx) { bell(1320, 0, 0.24, 0.6); if (F.voice !== false && window.speechSynthesis) { var z = new SpeechSynthesisUtterance('zero'); var zv = voice(); if (zv) z.voice = zv; z.rate = 1; z.pitch = 0.5; window.speechSynthesis.cancel(); window.speechSynthesis.speak(z); } }
+      if (on && ctx) { bell(1320, 0, 0.24, 0.6); word('zero'); }
     } finally { emit(false, null); reading = false; }
     if (!wentLive) { PRE = null; preDeadline = 0; goLive(); }
   }
@@ -485,7 +524,7 @@
     enable: enable, disable: disable, toggle: toggle, on: function () { return on; },
     broadcast: broadcast, groups: groups, word: word, morse: morse, busy: function () { return reading; },
     alarm: alarm, speak: speak, hush: hush, release: function (restore) { if (restore) { on = false; fade(0, 0.8); setBtn(); } },
-    tape: function (n) { return tape(n); }, tapes: tapeIndex,
+    tape: function (n) { return tape(n); }, tapes: tapeIndex, clip: clip, loadVoice: loadVoice, voiceReady: function () { return Object.keys(VOICE).length; },
     stream: function () { if (!ctx || !master) return null; if (!this._dest) { this._dest = ctx.createMediaStreamDestination(); master.connect(this._dest); } return this._dest.stream; },
     wave: function () { if (!analyser || !on) return null; analyser.getByteTimeDomainData(waveBuf); return waveBuf; }
   };

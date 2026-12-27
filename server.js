@@ -950,6 +950,8 @@ const server = http.createServer(async (req, res) => {
     let m = /^\/metadata\/([a-f0-9]{16})\.json$/.exec(p);
     if (m) return serveFile(res, path.join(META_DIR, m[1] + '.json'), 'application/json; charset=utf-8', { 'Access-Control-Allow-Origin': '*' });
     // The damaged tape recordings (built by tools/make-tapes.py).
+    m = /^\/voice\/([a-z0-9-]{2,40}\.mp3|index\.json)$/.exec(p);
+    if (m) return serveFile(res, path.join(PUBLIC, 'voice', m[1]), m[1].endsWith('.json') ? 'application/json; charset=utf-8' : 'audio/mpeg', { 'Cache-Control': 'public, max-age=3600' });
     m = /^\/tapes\/(tape\d{2}\.mp3|index\.json)$/.exec(p);
     if (m) return serveFile(res, path.join(PUBLIC, 'tapes', m[1]), m[1].endsWith('.json') ? 'application/json; charset=utf-8' : 'audio/mpeg', { 'Cache-Control': 'public, max-age=3600' });
     m = /^\/images\/([a-f0-9]{16})\.png$/.exec(p);

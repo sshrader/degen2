@@ -76,7 +76,7 @@
     (async function () {
       var a = R ? R.alarm(3.1) : { audible: false };
       await wait(3300); if (stopped) return;
-      if (R && a.audible) await R.speak(head + '. ' + item.text, F.voice); else await wait(secs * 1000 - 3300);
+      if (R && a.audible) await (item.clip && R.clip ? R.clip(item.clip, head + '. ' + item.text) : R.speak(head + '. ' + item.text, F.voice)); else await wait(secs * 1000 - 3300);
       if (!stopped) { await wait(1200); done(); }
     })();
     await finished;
@@ -157,5 +157,5 @@
   });
   function hook() { if (window.MF_LIVE) window.MF_LIVE.on(onData); }
   window.addEventListener('load', hook);
-  window.NJ_INTERRUPT = { show: function (text, head) { push({ text: String(text).toUpperCase(), head: head }); } };
+  window.NJ_INTERRUPT = { show: function (text, head, clip) { push({ text: String(text).toUpperCase(), head: head, clip: clip }); } };
 })();
