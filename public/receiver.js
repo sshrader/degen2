@@ -143,6 +143,7 @@
     /* ---------- the antenna array: lattice masts on the horizon. The founder stands behind the carrier; every coin
        launched on the pad after it raises a mast. An antenna's trades flash its beacon and relay to the founder. ---------- */
     var masts = [], mastBox = document.createElement('div'); mastBox.className = 'vmasts'; labelBox.appendChild(mastBox);
+    var powered = false; document.addEventListener('nj:golive', function () { powered = true; masts.forEach(function (m) { if (m.a.unlit) m.flash = 1; }); wake(); });
     var MS = 1, arcs = [], pulseQ = [], arrayReady = false, MAX_MASTS = lite ? 12 : 24, ZF = -DEPTH + 2 - 3;
     function lattice(h, base, topW) {
       var v = [], seg = Math.max(4, Math.round(h / 0.7));
@@ -166,30 +167,38 @@
     function makeMast(a, i, rising) {
       var p = a.founder ? { x: 0, z: ZF - 1.5, s: 1.3 } : slot(i), h = mastHeight(a);
       var g = new T.Group(); g.position.set(p.x, 0, p.z); g.scale.setScalar(p.s);
-      var mat = new T.LineBasicMaterial({ color: a.founder ? '#ffb547' : '#c98b3a', transparent: true, opacity: a.founder ? 0.8 : 0.55, fog: false, depthWrite: false });
+      var mat = new T.LineBasicMaterial({ color: a.unlit ? '#6b4a1c' : a.founder ? '#ffb547' : '#c98b3a', transparent: true, opacity: a.unlit ? 0.5 : a.founder ? 0.8 : 0.55, fog: false, depthWrite: false });
       var body = new T.LineSegments(lattice(h, a.founder ? 1.3 : 0.8, a.founder ? 0.22 : 0.16), mat); g.add(body);
       var bm = new T.PointsMaterial({ color: a.founder ? '#ffe6bf' : '#ff5a5a', size: a.founder ? 0.9 : 0.65, transparent: true, opacity: 1, fog: false, depthWrite: false });
       var bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute([0, h * 1.16, 0], 3));
       var beacon = new T.Points(bg, bm); g.add(beacon);
       scene.add(g);
       var tag = document.createElement('span'); tag.className = 'vmast' + (a.founder ? ' f' : ''); mastBox.appendChild(tag);
-      var m = { key: a.mint, a: a, g: g, mat: mat, beacon: bm, h: h, s: p.s, x: p.x, z: p.z, tag: tag, ph: Math.random() * 6, flash: 0, grow: rising && !calm ? 0 : 1, seen: {} };
+      var m = { key: a.mint, a: a, g: g, mat: mat, beacon: bm, h: h, s: p.s, x: p.x, z: p.z, tag: tag, ph: Math.random() * 6, flash: 0, grow: rising && !calm ? 0 : 1, light: 1, seen: {} };
+      if (a.unlit) { bm.opacity = 0; tag.classList.add('u'); }
       (a.trades || []).forEach(function (t) { m.seen[t.sig] = 1; });
       g.scale.y = p.s * Math.max(0.02, m.grow);
       return m;
     }
-    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; return a.founder ? (lite ? sym : 'founder ' + sym) : lit && sym ? a.id + ' ' + sym : a.id; }
+    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; if (a.unlit) return powered ? 'founder: carrier back' : lite ? 'unlit' : 'founder: unlit'; return a.founder ? (lite ? sym : 'founder ' + sym) : lit && sym ? a.id + ' ' + sym : a.id; }
     function growF(m) { return Math.max(0.02, m.grow < 1 ? 1 - Math.pow(1 - m.grow, 3) : 1); }
     function topOf(m) { return new T.Vector3(m.x * MS, m.h * 1.16 * m.s * MS * growF(m), m.z); }
     function syncArray(d) {
-      if (!d || !d.founder) { masts.forEach(dropMast); masts = []; S.gain = 0; S.antennas = 0; arrayReady = true; return; }
-      var want = [Object.assign({ founder: true }, d.founder)].concat(d.antennas.slice(0, MAX_MASTS));
+      if (!d) { masts.forEach(dropMast); masts = []; S.gain = 0; S.antennas = 0; arrayReady = true; return; }
+      // No founder yet: the founder's mast stands dark on the horizon, waiting.
+      var wasUnlit = masts.some(function (x) { return x.a.unlit; });
+      var want = d.founder ? [Object.assign({ founder: true }, d.founder)].concat(d.antennas.slice(0, MAX_MASTS)) : [{ founder: true, unlit: true, mint: '__unlit', symbol: '' }];
       var keep = {}; want.forEach(function (a) { keep[a.mint] = a.founder ? 'f' : 'a'; });
       masts = masts.filter(function (m) { if (keep[m.key] === (m.a.founder ? 'f' : 'a')) return true; dropMast(m); return false; });
       var fresh = [];
       want.forEach(function (a, i) {
         var m = masts.filter(function (x) { return x.key === a.mint; })[0];
-        if (!m) { m = makeMast(a, i - 1, arrayReady); masts.push(m); if (arrayReady && !a.founder) fresh.push(m); }
+        if (!m) {
+          var lighting = a.founder && !a.unlit && wasUnlit;
+          m = makeMast(a, i - 1, arrayReady && !a.founder); masts.push(m);
+          if (arrayReady && !a.founder) fresh.push(m);
+          if (lighting) { m.light = 0; m.flash = 1; if (window.NJ_TERM) window.NJ_TERM.out('the founder mast is lit' + (a.symbol ? ': $' + a.symbol : '') + '. the array has a source.', 'big'); }
+        }
         else {
           var newT = (a.trades || []).filter(function (t) { return !m.seen[t.sig]; });
           newT.forEach(function (t) { m.seen[t.sig] = 1; });
@@ -199,7 +208,7 @@
         }
         m.tag.textContent = tagText(m);
       });
-      S.gain = d.gainDb || 0; S.antennas = d.count || 0; S.hidden = Math.max(0, (d.count || 0) - MAX_MASTS);
+      S.gain = d.founder ? d.gainDb || 0 : 0; S.antennas = d.founder ? d.count || 0 : 0; S.hidden = Math.max(0, (S.antennas || 0) - MAX_MASTS);
       fresh.forEach(raised);
       arrayReady = true; wake();
     }
@@ -266,9 +275,17 @@
         m.flash = Math.max(0, m.flash - dt * 1.2);
         if (m.speak && tt < m.speak && !calm) m.flash = Math.max(m.flash, Math.random() < 0.35 ? 0.9 : 0.2); // flickers while a tape plays
         var blink = calm ? 0.85 : (Math.sin(tt * (m.a.founder ? 2.1 : 3.9) + m.ph) > 0.2 ? 1 : 0.18);
-        m.beacon.opacity = Math.min(1, blink + m.flash);
-        m.beacon.size = (m.a.founder ? 0.9 : 0.65) * (1 + m.flash * 1.4);
-        m.mat.opacity = (m.a.founder ? 0.8 : 0.55) + m.flash * 0.4;
+        if (m.light < 1) m.light = Math.min(1, m.light + dt / 2.2); // the founder mast powering up
+        if (m.a.unlit) {
+          // dark: no beacon until go-live, then a slow, weak blink; a tape playing from it makes the lattice flicker
+          m.beacon.opacity = powered ? (calm ? 0.35 : Math.sin(tt * 1.3 + m.ph) > 0.6 ? 0.55 : 0.04) : Math.min(0.5, m.flash * 0.6);
+          m.beacon.size = 0.7; m.mat.opacity = 0.45 + m.flash * 0.35;
+        } else {
+          var L = m.light, on = L < 1 ? (Math.random() < 0.25 + L * 0.75 ? 1 : 0.15) : 1;
+          m.beacon.opacity = Math.min(1, (blink + m.flash) * on);
+          m.beacon.size = (m.a.founder ? 0.9 : 0.65) * (1 + m.flash * 1.4);
+          m.mat.opacity = ((m.a.founder ? 0.8 : 0.55) * (0.35 + 0.65 * L) + m.flash * 0.4) * (L < 1 ? on * 0.6 + 0.4 : 1);
+        }
       });
       arcs = arcs.filter(function (a) {
         a.age += dt; var k = a.age / a.secs;

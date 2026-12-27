@@ -562,3 +562,4 @@ summary { cursor: pointer; color: var(--ph); }
 .xcard.camp.due .xdone { color: var(--ph-hot); text-shadow: var(--glow); }
 .xcard.camp.posted, .xcard.camp.skipped, .xcard.camp.missed { opacity: .55; }
 .xcard.camp.failed .xdone { color: var(--red); }
+.vmasts span.u { color: var(--ph-faint); text-shadow: none; }

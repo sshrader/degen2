@@ -378,6 +378,7 @@
   // Go-live, on every receiver that was counting down: static, then the station announces itself.
   function goLive() {
     wentLive = true; window.NJ_PRE = null;
+    try { document.dispatchEvent(new CustomEvent('nj:golive')); } catch (e) { /* fine */ }
     if (on && ctx) crackle(5);
     try { document.dispatchEvent(new CustomEvent('nj:static')); } catch (e) { /* fine */ }
     if (window.NJ_TERM) window.NJ_TERM.out('~ the carrier is back. NIGHTJAR is on air.', 'big');
