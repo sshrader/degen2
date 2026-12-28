@@ -378,6 +378,14 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     if (saved) fs.writeFileSync(pubBook, saved); else fs.unlinkSync(pubBook);
   }
 
+  // No two functions with the same name in one front-end file: the later one silently replaces the first
+  // (a countdown helper called word() once knocked out the nightly broadcast's word()).
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'public')).filter((n) => n.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), seen = {}, dup = [];
+    for (const m of src.matchAll(/^ {2}function ([A-Za-z_$][\w$]*)\s*\(/gm)) { if (seen[m[1]]) dup.push(m[1]); seen[m[1]] = 1; }
+    check(f + ' has no two functions with the same name', !dup.length, dup.join(', '));
+  }
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

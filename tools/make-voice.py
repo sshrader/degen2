@@ -18,6 +18,12 @@ MARKS = ['thirty six hours', 'thirty hours', 'twenty four hours', 'eighteen hour
          'one hour', 'thirty minutes', 'fifteen minutes', 'ten minutes', 'five minutes', 'four minutes', 'three minutes', 'two minutes', 'one minute', 'thirty seconds']
 NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 slug = lambda s: s.replace(' ', '-')
+# Must match AIR_LINES and the plain-voice lines in public/radio.js, in the same order.
+AIR_LINES = ['Receivers, hold position.', 'This is Nightjar. Stand by.', 'The ledger is open.', 'Ten receivers. One array.', 'Do not adjust your receiver.',
+             'Six. Nine. Seven. Seven. Stand by.', 'The swell is charging the batteries.', 'Every entry is kept.', 'Receiver ten, acknowledge.', 'Nothing on land could keep it.']
+PHONETIC = ['Alfa', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliett', 'Kilo', 'Lima', 'Mike', 'November', 'Oscar', 'Papa',
+            'Quebec', 'Romeo', 'Sierra', 'Tango', 'Uniform', 'Victor', 'Whiskey', 'X-ray', 'Yankee', 'Zulu']
+PLAIN = ['Hello, receivers.', 'The other book is listening too.', 'The ledger balances. See you at oh three hundred.']
 
 
 def radio(x, rng, level=0.85):
@@ -46,9 +52,21 @@ def main():
         write('n-' + n, radio(pad(tapes.say(voice, 150, n, pitch), 0.0, 0.05), rng, 0.9)); index['n-' + n] = 1
     write('live', radio(pad(np.concatenate([tapes.say(voice, speed, 'The carrier is back.', pitch), np.zeros(int(SR * 0.3), np.float32), tapes.say(voice, speed, 'Nightjar is on air. All receivers, tune to six point nine seven seven.', pitch)])), rng))
     index['live'] = 1
+    countdown = sorted(index)
+    # The everyday station voice: digits for the broadcasts, the short station lines, the phonetic alphabet,
+    # and the plain-voice lines after the numbers. Loaded as soon as a visitor turns sound on.
+    core = []
+    for i, n in enumerate(NUMBERS[:10]):
+        write('d-%d' % i, radio(pad(tapes.say(voice, 104, n, pitch), 0.0, 0.05), rng, 0.9)); core.append('d-%d' % i)
+    for i, line in enumerate(AIR_LINES):
+        write('air-%d' % i, radio(pad(tapes.say(voice, 112, line, pitch)), rng)); core.append('air-%d' % i)
+    for w in PHONETIC:
+        write('p-' + w.lower(), radio(pad(tapes.say(voice, 120, w, pitch), 0.0, 0.05), rng, 0.9)); core.append('p-' + w.lower())
+    for i, line in enumerate(PLAIN):
+        write('plain-%d' % i, radio(pad(tapes.say(voice, 108, line, pitch)), rng)); core.append('plain-%d' % i)
     with open(os.path.join(OUT, 'index.json'), 'w') as f:
-        json.dump(sorted(index), f)
-    print(len(index), 'clips')
+        json.dump({'core': core, 'countdown': countdown}, f)
+    print(len(core), 'core clips,', len(countdown), 'countdown clips')
 
 
 if __name__ == '__main__':

@@ -98,7 +98,7 @@
     on = true; fade(0.6, 0.8); store.set('sound', true); setBtn();
     // iPhone only lets a page speak after it has spoken once during a tap: a silent word unlocks it.
     try { if (window.speechSynthesis && !window.speechSynthesis.speaking) { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } } catch (e) { /* fine */ }
-    if (PRE) loadVoice();
+    loadVoice('core'); if (PRE) loadVoice('countdown');
     return true;
   }
   function disable() { on = false; fade(0, 0.3); store.set('sound', false); setBtn(); if (window.speechSynthesis) window.speechSynthesis.cancel(); }
@@ -164,6 +164,8 @@
     return vs.filter(function (v) { return /^en/i.test(v.lang) && /female|samantha|zira|susan|karen|moira|tessa|serena|google uk english female/i.test(v.name); })[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
   }
   function say(digit) {
+    // the recorded station voice when it has loaded, else the browser's own
+    if (on && ctx && F.voice !== false && VOICE['d-' + digit]) return clip('d-' + digit, WORDS[digit]).then(function () { return wait(120); });
     return new Promise(function (ok) {
       if (!window.speechSynthesis || !on || F.voice === false) { if (ctx && on) bell(330 + digit * 22, 0, 0.18, 0.4); setTimeout(ok, 520); return; }
       var u = new SpeechSynthesisUtterance(WORDS[digit]); var v = voice(); if (v) u.voice = v;
@@ -200,7 +202,7 @@
     if (lv >= 5) {
       var plain = lv >= 9 ? 'THE LEDGER BALANCES. SEE YOU AT 03:00.' : lv >= 6 ? 'THE OTHER BOOK IS LISTENING TOO.' : 'HELLO, RECEIVERS.';
       if (term) term.out(plain, 'bc');
-      if (audible) await speak(plain, F.voice !== false); else await wait(1500);
+      if (audible) await clip('plain-' + (lv >= 9 ? 2 : lv >= 6 ? 1 : 0), plain); else await wait(1500);
     }
     if (audible && ctx) { bell(SCALE[2], 0, 0.2, 1.8); await wait(500); bell(SCALE[0], 0, 0.2, 2.2); }
     if (term) term.out('end of broadcast. see you at 03:00.', 'd');
@@ -383,7 +385,7 @@
     PRE = p && p.left > 0 ? p : null;
     preDeadline = PRE ? Date.now() + PRE.left : 0;
     window.NJ_PRE = PRE ? { deadline: preDeadline, every: PRE.every } : null;
-    if (PRE && ctx) loadVoice();
+    if (PRE && ctx) loadVoice('countdown');
     if (PRE && !was) { wentLive = false; finalDone = false; prevLeft = null; recNext((10 + Math.random() * 15) * 1000); }
     if (p && p.left <= 0 && p.left > -60000 && !wentLive && was) goLive();
   }
@@ -398,17 +400,21 @@
   }
   /* ---------- the station's recorded voice (public/voice, built by tools/make-voice.py) ----------
      Recorded clips play through Web Audio, so they sound wherever the chimes do; the browser's speech engine is the fallback. */
-  var VOICE = {}, voiceLoading = null;
-  function loadVoice() {
-    if (voiceLoading || !ctx) return voiceLoading;
-    voiceLoading = fetch('/voice/index.json').then(function (r) { return r.json(); }).then(function (list) {
-      return Promise.all(list.map(function (k) {
+  // Two sets: 'core' (digits, station lines, call signs) once sound is on; 'countdown' during pre-launch.
+  var VOICE = {}, voiceIndex = null, voiceLoading = {};
+  function loadVoice(set) {
+    set = set || 'countdown';
+    if (voiceLoading[set] || !ctx) return voiceLoading[set];
+    if (!voiceIndex) voiceIndex = fetch('/voice/index.json').then(function (r) { return r.json(); }).then(function (j) { return Array.isArray(j) ? { countdown: j, core: [] } : j; });
+    voiceLoading[set] = voiceIndex.then(function (idx) {
+      return Promise.all((idx[set] || []).map(function (k) {
+        if (VOICE[k]) return null;
         return fetch('/voice/' + k + '.mp3').then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
           return new Promise(function (res) { ctx.decodeAudioData(ab, function (b) { VOICE[k] = b; res(); }, function () { res(); }); });
         }).catch(function () { /* that clip falls back to speech */ });
       }));
-    }).catch(function () { voiceLoading = null; });
-    return voiceLoading;
+    }).catch(function () { voiceLoading[set] = null; voiceIndex = null; });
+    return voiceLoading[set];
   }
   // Play a clip and resolve when it ends; with no clip, speak the fallback text instead.
   function clip(key, fallback) {
@@ -418,10 +424,10 @@
       src.buffer = VOICE[key]; g.gain.value = 0.95; src.connect(g); g.connect(master); src.start(ctx.currentTime + 0.02);
       return new Promise(function (ok) { var done = false, fin = function () { if (!done) { done = true; ok(); } }; src.onended = fin; setTimeout(fin, d * 1000 + 400); });
     }
-    if (on && !voiceLoading) loadVoice();
+    if (on) loadVoice(/^(d|air|p|plain)-/.test(key) ? 'core' : 'countdown');
     return speak(fallback, true);
   }
-  function word(n) { // a single number in the final count: the clip, else a quick spoken word
+  function sayCount(n) { // a single number in the final count (not word(): that is tonight's code word): the clip, else a quick spoken word
     if (!on || F.voice === false) return;
     if (ctx && VOICE['n-' + n]) { clip('n-' + n, n); return; }
     if (window.speechSynthesis) { var u = new SpeechSynthesisUtterance(n); var v = voice(); if (v) u.voice = v; u.rate = 1; u.pitch = 0.5; var ss = window.speechSynthesis; if (ss.speaking || ss.pending) ss.cancel(); ss.speak(u); }
@@ -456,12 +462,12 @@
       for (var n = Math.min(10, Math.ceil(left / 1000)); n >= 1; n--) {
         var t0 = Date.now();
         if (line) line.textContent = head + n + '…';
-        if (on && ctx) { bell(n <= 3 ? 880 : 660, 0, 0.2, 0.25); word(COUNT[n]); }
+        if (on && ctx) { bell(n <= 3 ? 880 : 660, 0, 0.2, 0.25); sayCount(COUNT[n]); }
         await wait(preDeadline ? Math.max(0, preDeadline - (n - 1) * 1000 - Date.now()) : Math.max(0, 1000 - (Date.now() - t0)));
       }
       // zero, right on time, and straight into go-live
       if (line) line.textContent = head + '0';
-      if (on && ctx) { bell(1320, 0, 0.24, 0.6); word('zero'); }
+      if (on && ctx) { bell(1320, 0, 0.24, 0.6); sayCount('zero'); }
     } finally { emit(false, null); reading = false; }
     if (!wentLive) { PRE = null; preDeadline = 0; goLive(); }
   }
@@ -497,11 +503,11 @@
         var l = pickA(AIR_LINES);
         if (term) term.out('~ a voice on 6.977: "' + l + '"', 'amb');
         if (on && ctx) { bell(SCALE[5], 0, 0.1, 1.4); await wait(700); }
-        emit(true, 1); await speak(l, F.voice !== false); emit(true, -1);
+        emit(true, 1); await clip('air-' + AIR_LINES.indexOf(l), l); emit(true, -1);
       } else if (kind === 'phonetic') {
         var call = pickA(AIR_CALLS), words = call.split('').map(function (c) { return PHONETIC[c]; });
         if (term) term.out('~ a call sign on 6.977: ' + words.join(' ').toUpperCase(), 'amb');
-        for (var w = 0; w < words.length; w++) { emit(true, 1); await speak(words[w], F.voice !== false); emit(true, -1); await wait(250); }
+        for (var w = 0; w < words.length; w++) { emit(true, 1); await clip('p-' + words[w].toLowerCase(), words[w]); emit(true, -1); await wait(250); }
       } else {
         if (term) term.out('~ the carrier drifted to 6.976 and back. static for a moment.', 'amb');
         if (on && ctx) crackle(4);
