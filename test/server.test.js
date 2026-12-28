@@ -328,6 +328,54 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     check('ending pre-launch removes the campaign', (await post('/api/admin/campaign', {})).json.campaign === null);
   }
 
+  // Antenna pages and creator signals.
+  {
+    const crypto = require('crypto'), bs58 = (require('bs58').default || require('bs58'));
+    const { message, clean } = require('../signals.js');
+    check('signals carry no links or addresses', !!clean('visit pump.fun/x').error && !!clean('CA 4mK3hJ2xYZpQ9wL8vB7nR6tF5dS1aGc').error && clean('hold the frequency').text === 'HOLD THE FREQUENCY' && !!clean('x').error && !!clean('A'.repeat(41)).error);
+    // Launch two coins' worth of book by hand: a founder and an antenna whose creator has a real keypair.
+    const kp = crypto.generateKeyPairSync('ed25519'), pubRaw = kp.publicKey.export({ format: 'der', type: 'spki' }).subarray(12), creator = bs58.encode(pubRaw);
+    const pubBook = path.join(process.env.DATA_DIR, 'public-devnet.json'), saved = fs.existsSync(pubBook) ? fs.readFileSync(pubBook, 'utf8') : null;
+    const antMint = 'Ant1111111111111111111111111111111111111111';
+    const pb = saved ? JSON.parse(saved) : { launched: {}, holds: {} };
+    pb.launched['999'] = { venue: 'pump', mint: antMint, symbol: 'MAST', name: 'Mast', wallet: creator, at: Date.now(), img: '' };
+    fs.writeFileSync(pubBook, JSON.stringify(pb));
+    const live = await (await fetch(base + '/api/live')).json();
+    const ant = live.array.antennas.find((x) => x.mint === antMint);
+    check('the new coin is on the array', !!ant, JSON.stringify(live.array));
+    const api = await (await fetch(base + '/api/antenna/' + ant.id)).json();
+    check('each coin has an antenna API by id', api.mint === antMint && api.symbol === 'MAST' && api.freq > 6.9 && api.signals === true);
+    const pg = await fetch(base + '/antenna/' + antMint); const html = await pg.text();
+    check('each coin has its own page with a preview card', pg.status === 200 && html.includes('og:image') && html.includes('/og/antenna/' + antMint + '.png') && html.includes('$MAST'));
+    const og = await fetch(base + '/og/antenna/' + antMint + '.png');
+    check('the preview card renders', og.status === 200 && og.headers.get('content-type') === 'image/png');
+    check('a coin that is not on the array has no page', (await fetch(base + '/antenna/A-99')).status === 404);
+    // Sign in as the creator: nonce, sign, verify.
+    const n1 = await post('/api/antenna/' + antMint + '/nonce', {}, { admin: false });
+    const sigB = crypto.sign(null, Buffer.from(n1.json.message, 'utf8'), kp.privateKey).toString('base64');
+    const other = crypto.generateKeyPairSync('ed25519'), otherAddr = bs58.encode(other.publicKey.export({ format: 'der', type: 'spki' }).subarray(12));
+    const n2 = await post('/api/antenna/' + antMint + '/nonce', {}, { admin: false });
+    const bad = await post('/api/antenna/' + antMint + '/verify', { wallet: otherAddr, nonce: n2.json.nonce, signature: crypto.sign(null, Buffer.from(n2.json.message), other.privateKey).toString('base64') }, { admin: false });
+    check('a wallet that did not launch the coin cannot send signals', bad.status === 403);
+    const forged = await post('/api/antenna/' + antMint + '/verify', { wallet: creator, nonce: n1.json.nonce, signature: sigB.replace(/^./, sigB[0] === 'A' ? 'B' : 'A') }, { admin: false });
+    check('a bad signature is refused', forged.status === 400);
+    const n3 = await post('/api/antenna/' + antMint + '/nonce', {}, { admin: false });
+    const ok = await post('/api/antenna/' + antMint + '/verify', { wallet: creator, nonce: n3.json.nonce, signature: crypto.sign(null, Buffer.from(n3.json.message, 'utf8'), kp.privateKey).toString('base64') }, { admin: false });
+    check('the creator signs in with their wallet', ok.status === 200 && !!ok.json.token, JSON.stringify(ok.json));
+    check('a used sign-in nonce cannot be replayed', (await post('/api/antenna/' + antMint + '/verify', { wallet: creator, nonce: n3.json.nonce, signature: crypto.sign(null, Buffer.from(n3.json.message, 'utf8'), kp.privateKey).toString('base64') }, { admin: false })).status === 400);
+    const s1 = await post('/api/antenna/' + antMint + '/signal', { token: ok.json.token, text: 'hold the frequency' }, { admin: false });
+    const rl = (await (await fetch(base + '/api/live')).json()).relay;
+    check('a creator signal reaches every receiver', s1.status === 200 && rl && rl.text === 'HOLD THE FREQUENCY' && rl.mint === antMint && rl.antenna === ant.id);
+    check('one signal every few minutes', (await post('/api/antenna/' + antMint + '/signal', { token: ok.json.token, text: 'again' }, { admin: false })).status === 429);
+    check('a signal needs the signed-in session', (await post('/api/antenna/' + antMint + '/signal', { token: 'x.y.z.w', text: 'hi there' }, { admin: false })).status === 401);
+    const ar = await post('/api/admin/relays', { remove: rl.id });
+    check('the admin can take a signal down', ar.status === 200 && !ar.json.list.some((x) => x.id === rl.id));
+    await post('/api/admin/relays', { mute: antMint });
+    check('a muted antenna shows no signal panel', (await (await fetch(base + '/api/antenna/' + antMint)).json()).signals === false);
+    await post('/api/admin/relays', { mute: antMint, on: false });
+    if (saved) fs.writeFileSync(pubBook, saved); else fs.unlinkSync(pubBook);
+  }
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

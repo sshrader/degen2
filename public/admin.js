@@ -64,6 +64,7 @@
     if ($('afterhint')) $('afterhint').textContent = main ? 'Opens a new tab when the coin is live' : 'Mainnet only: GMGN and Padre do not list devnet coins';
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
+    if ($('rlist')) relays();
     preNow(st.prelaunch); if (st.prelaunch && $('pevery')) $('pevery').value = String(st.prelaunch.every);
     if (st.airplay) { airSet(!!st.airplay.on); if ($('airevery')) $('airevery').value = String(st.airplay.every || 5); airNow(st.airplay, st.features); }
     iNow(st.interrupt); if ($('iauto') && st.features) $('iauto').textContent = st.features.interrupts === false ? 'off (INTERRUPTS=off)' : st.features.autoInterrupts ? 'on' : 'off';
@@ -138,6 +139,25 @@
     post('/api/admin/morse', { text: '' }).then(function (r) { if (r.ok) { say('mmsg', 'Cleared. Nothing new will play.', 'ok'); mNow(null); } else say('mmsg', r.json.error || 'Failed.', 'err'); });
   });
   mDraw();
+
+  /* ---------- creator signals ---------- */
+  function relays(body) {
+    return post('/api/admin/relays', body || {}).then(function (r) {
+      var ul = $('rlist'); if (!ul) return; ul.textContent = '';
+      if (!r.ok) { say('rlmsg', r.json.error || 'Failed.', 'err'); return; }
+      say('rlmsg', r.json.on ? '' : 'Switched off in Railway (SIGNALS=off).');
+      if (!r.json.list.length) ul.appendChild(el('li', 'd', 'No signals yet.'));
+      r.json.list.forEach(function (x) {
+        var li = el('li', 'sig'), muted = !!r.json.muted[x.mint];
+        li.appendChild(el('span', 'when', new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
+        li.appendChild(el('span', null, x.antenna + (x.symbol ? ' $' + x.symbol : '') + ': \u201C' + x.text + '\u201D'));
+        var rm = el('button', 'ghost sm', 'Remove'); rm.type = 'button'; rm.onclick = function () { relays({ remove: x.id }); };
+        var mu = el('button', 'ghost sm', muted ? 'Unmute antenna' : 'Mute antenna'); mu.type = 'button'; mu.onclick = function () { relays({ mute: x.mint, on: !muted }); };
+        li.appendChild(rm); li.appendChild(mu); ul.appendChild(li);
+      });
+    });
+  }
+  on('rrefresh', 'click', function () { relays(); });
 
   /* ---------- pre-launch ---------- */
   function preNow(p) {
@@ -345,7 +365,8 @@
       var s = step('List $' + r.symbol), res = await post(API + '/launched', { id: r.id, mint: M, signature: r.signature, splitSignature: r.splitSignature || '' }, session);
       if (res.ok) {
         s('ok', PUB ? 'confirmed on chain' : 'listed. The terminal now shows this coin');
-        status.textContent = PUB ? 'Confirmed and added to recent launches. Share the mint address with your community.' : 'Listed. The terminal now ends on this coin unless TOKEN_CA is set.';
+        status.textContent = PUB ? 'Confirmed. Your coin has its own antenna page: open it, connect this wallet, and you can send signals from it to the NIGHTJAR tower.' : 'Listed. If it is the founder, the station now shows this coin; otherwise it raised an antenna.';
+        var pg = el('a', 'btnlink', 'Open its antenna page'); pg.href = '/antenna/' + M; pg.target = '_blank'; pg.rel = 'noopener'; acts.appendChild(pg);
         retry.hidden = true; load();
       }
       else { s('warn', res.json.error || 'could not confirm'); status.textContent = res.json.error || 'Could not list it yet.'; retry.hidden = false; retry.disabled = false; }

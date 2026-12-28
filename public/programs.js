@@ -589,8 +589,8 @@
           r.appendChild(el('td', null, solAmt(x.mcapSol)));
           r.appendChild(el('td', null, isF ? '' : x.complete ? 'graduated' : x.progress == null ? '–' : (+x.progress).toFixed(0) + '%'));
           r.appendChild(el('td', null, isF ? 'source' : '+' + (+x.gain || 1).toFixed(1)));
-          var lk = el('td', 'lk'), href = (x.links && x.links.trade) || (d.cluster === 'mainnet' ? 'https://pump.fun/coin/' + x.mint : 'https://explorer.solana.com/address/' + x.mint + '?cluster=devnet');
-          var aEl = el('a', null, 'open'); aEl.href = href; aEl.target = '_blank'; aEl.rel = 'noopener'; lk.appendChild(aEl); r.appendChild(lk);
+          var lk = el('td', 'lk'), href = '/antenna/' + (isF ? 'founder' : id);
+          var aEl = el('a', null, 'page'); aEl.href = href; lk.appendChild(aEl); r.appendChild(lk);
           tb.appendChild(r);
         }
         row('founder', a.founder, true);
@@ -604,6 +604,38 @@
       return function () { if (off) off(); };
     }
   };
+  /* =====================================================================
+     coins: every coin on the array, each with its own antenna page
+     ===================================================================== */
+  APPS.coins = {
+    title: 'coins', sub: 'Every coin launched on this pad. Each one has its own antenna page: its mast, its numbers, and, for its creator, signals to the tower.',
+    run: function (body) {
+      var box = el('div', 'coins'); body.appendChild(box);
+      function card(x, isF) {
+        var a = el('a', 'coincard' + (isF ? ' f' : '')); a.href = '/antenna/' + (isF ? 'founder' : x.id);
+        a.appendChild(el('span', 'cid', isF ? 'founder' : x.id));
+        a.appendChild(el('b', null, x.symbol ? '$' + x.symbol : '(no ticker)'));
+        if (x.name) a.appendChild(el('span', 'cname', x.name));
+        a.appendChild(el('span', 'cstat', (x.holders == null ? '' : fmt(x.holders) + ' holders  ') + (x.mcapSol == null ? '' : solAmt(x.mcapSol))));
+        a.appendChild(el('span', 'cgo', 'open its page'));
+        return a;
+      }
+      function draw(d) {
+        var arr = d && d.array; box.textContent = '';
+        if (!d) { box.appendChild(el('p', 'd', 'Listening for the array…')); return; }
+        if (!arr || !arr.founder) { box.appendChild(el('p', 'd', 'No coins yet. The first coin launched on the pad becomes the founder; every coin after it raises an antenna and gets its own page here.')); var g0 = el('a', 'launchbtn', 'launch a coin'); g0.href = '/launch'; var p0 = el('p'); p0.appendChild(g0); box.appendChild(p0); return; }
+        var grid = el('div', 'coingrid');
+        grid.appendChild(card(arr.founder, true));
+        arr.antennas.slice().reverse().forEach(function (x) { grid.appendChild(card(x, false)); });
+        box.appendChild(grid);
+        var go = el('a', 'launchbtn', 'launch a coin, raise an antenna'); go.href = '/launch'; var p = el('p'); p.appendChild(go); box.appendChild(p);
+      }
+      var off = window.MF_LIVE ? window.MF_LIVE.on(draw) : null;
+      if (!window.MF_LIVE) draw(null);
+      return function () { if (off) off(); };
+    }
+  };
+  // The antennas table links each row to its page too.
   document.addEventListener('nj:antenna', function (e) { var a = e.detail || {}; toast('Antenna ' + a.id + ' raised' + (a.symbol ? ': $' + a.symbol : '')); });
 
   window.MF_APPS = {

@@ -48,9 +48,10 @@
       if (n != null) e.textContent = n + (n === 1 ? ' receiver' : ' receivers') + ' listening now';
     });
     window.MF_LIVE.on(function (d) { if (!d || d.array === undefined) return; arrayData = d.array; if (arrayHook) arrayHook(d.array); });
+    window.MF_LIVE.on(function (d) { if (d && d.relay !== undefined) { relayData = d.relay; if (relayHook) relayHook(d.relay); } });
   });
 
-  var arrayData = null, arrayHook = null;
+  var arrayData = null, arrayHook = null, relayData = null, relayHook = null;
 
   /* ---------- the oscilloscope under the HUD ---------- */
   function scopeStart() {
@@ -504,6 +505,22 @@
     if (calm) settle(1); else wake();
     try { var saved = JSON.parse(localStorage.getItem('nj:mywallet') || 'null'); if (saved) setMark(saved); } catch (e) { /* none */ }
     arrayHook = syncArray; if (arrayData !== null) syncArray(arrayData);
+    // A creator's signal from their antenna page: it relays from that coin's mast to the founder on every receiver.
+    var relaySeen = null;
+    function onRelay(r) {
+      if (!r || !r.id) return;
+      var last = +(localStorage.getItem('nj:relay') || 0);
+      if (relaySeen === null) { relaySeen = r.id; if (r.id <= last || (r.age != null ? r.age : 0) > 120000) { try { localStorage.setItem('nj:relay', String(Math.max(last, r.id))); } catch (e) { /* fine */ } return; } }
+      if (r.id <= last) return;
+      try { localStorage.setItem('nj:relay', String(r.id)); } catch (e) { /* fine */ }
+      var m = masts.filter(function (x) { return x.key === r.mint; })[0], f = masts.filter(function (x) { return x.a.founder; })[0];
+      var label = r.antenna === 'founder' ? 'founder' : r.antenna, sym = r.symbol ? ' $' + r.symbol : '';
+      if (m) { sayOn(m, '\u201C' + r.text + '\u201D', 7); if (f && f !== m) arc(m, f, '#7fe7ff', 0.95, 1.4, function () { sayOn(f, 'relay ' + label, 3); }); }
+      if (window.NJ_TERM) window.NJ_TERM.out('~ ' + label + sym + ' relays to the founder: \u201C' + r.text + '\u201D', 'big');
+      try { document.dispatchEvent(new CustomEvent('nj:relay', { detail: r })); } catch (e) { /* fine */ }
+      wake();
+    }
+    relayHook = onRelay; if (relayData) onRelay(relayData);
     window.NJ_VIEW = { chat: function () { chatter(); }, masts: function () { return masts.map(function (m) { return { id: m.a.id || 'founder', symbol: m.a.symbol, grow: m.grow }; }); }, pulse: function (i, side) { var m = masts.filter(function (x) { return !x.a.founder; })[i || 0]; if (m) pulse(m, { side: side || 'buy', sol: 0.8 }); }, mark: setMark, state: function () { return S; }, step: function (n) { for (var i = 0; i < n; i++) step(1 / 30); renderer.render(scene, cam); drawLabels(performance.now()); hudText(); } };
   }
 })();

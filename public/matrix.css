@@ -563,3 +563,61 @@ summary { cursor: pointer; color: var(--ph); }
 .xcard.camp.posted, .xcard.camp.skipped, .xcard.camp.missed { opacity: .55; }
 .xcard.camp.failed .xdone { color: var(--red); }
 .vmasts span.u { color: var(--ph-faint); text-shadow: none; }
+/* ---------- antenna pages ---------- */
+body.antp .crt { height: auto; min-height: 100dvh; display: block; }
+.antp .bar a.host { color: var(--ph-hot); text-decoration: none; }
+.antp .bar a.backrx { margin-left: auto; }
+.antmain { display: flex; flex-wrap: wrap; gap: 32px; padding: 32px clamp(16px, 4vw, 56px) 8px; max-width: 1180px; margin: 0 auto; align-items: center; }
+.antview { flex: 1 1 260px; max-width: 360px; margin: 0 auto; text-align: center; }
+@media (max-width: 700px) { .antview { max-width: 210px; } .antmain { padding-top: 20px; gap: 16px; } }
+.antsvg { width: 100%; height: auto; display: block; }
+.antmast .legs { stroke: var(--ph); stroke-width: 3.5; }
+.antmast .brace { stroke: var(--ph); stroke-width: 1.8; opacity: .85; }
+.founder .antmast .legs, .founder .antmast .brace { stroke: var(--ph-hot); }
+.antbeacon { fill: #ff5a5a; filter: drop-shadow(0 0 8px #ff5a5a); animation: antblink 1.6s steps(1) infinite; }
+.founder .antbeacon { fill: var(--ph-hot); filter: drop-shadow(0 0 10px var(--ph)); animation-duration: 3s; }
+.antarc { stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 4 6; opacity: .55; }
+.founder .antarc { display: none; }
+.antground { stroke: var(--ph-faint); stroke-width: 2; }
+@keyframes antblink { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .antbeacon { animation: none; } }
+.antfreq { font: 26px/1 var(--disp); color: var(--ph); margin: 8px 0 0; }
+.antinfo { flex: 999 1 420px; min-width: 0; }
+.antid { font: 28px/1 var(--disp); color: var(--ph); margin: 0 0 6px; letter-spacing: 1px; }
+.antsym { font: 400 clamp(56px, 9vw, 104px)/0.95 var(--disp); color: var(--ph-hot); margin: 0; overflow-wrap: anywhere; }
+.antname { margin: 6px 0 0; font-size: 18px; color: var(--ph); }
+.antcoin { display: flex; align-items: center; gap: 14px; margin: 16px 0 0; }
+.antcoin img { width: 64px; height: 64px; object-fit: cover; border: 1px solid var(--ph-faint); }
+.antcoin .d { margin: 0; }
+.antstats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 24px; margin: 20px 0; max-width: 640px; }
+.antstat { min-width: 0; }
+.antstats dt { color: var(--ph-dim); font-size: 13px; }
+.antstats dd { margin: 2px 0 0; font: 26px/1.1 var(--disp); color: var(--ph-hot); overflow-wrap: anywhere; }
+.antca { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; }
+.antca code { font-size: 13px; color: var(--ph); overflow-wrap: anywhere; }
+.antbtns { display: flex; flex-wrap: wrap; gap: 10px; }
+.antbtns a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--ph); color: var(--tube); background: var(--ph); text-decoration: none; font: 20px/1 var(--disp); }
+.antbtns a.ghost { background: transparent; color: var(--ph-hot); }
+.antbtns a:hover, .antbtns a:focus-visible { background: var(--ph-hot); color: var(--tube); }
+.antstory { max-width: 62ch; margin: 18px 0 0; }
+.antpanel { max-width: 1180px; margin: 0 auto; padding: 18px clamp(16px, 4vw, 56px); border-top: 1px solid var(--ph-faint); }
+.antpanel h2 { font: 26px/1 var(--disp); color: var(--ph-hot); margin: 0 0 8px; }
+.antpanel .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.antpanel input { flex: 1 1 260px; min-width: 0; min-height: 44px; padding: 0 12px; background: transparent; border: 1px solid var(--ph); color: var(--ph-hot); font: 22px/1 var(--disp); text-transform: uppercase; }
+.antpanel button { min-height: 44px; }
+.antpanel .msg a { color: var(--amber); }
+.antlog { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.antlog li { display: flex; gap: 16px; font-size: 15px; }
+.antlog li .when { color: var(--ph-dim); min-width: 70px; }
+.antlog li.sell { color: var(--amber); }
+.antlog li.sig { color: var(--ph-hot); }
+.coingrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 6px 0 16px; }
+.coincard { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--ph-faint); color: var(--ph); text-decoration: none; min-height: 44px; }
+.coincard:hover, .coincard:focus-visible { border-color: var(--ph); background: rgba(255, 181, 71, .06); }
+.coincard .cid { color: var(--ph-dim); font-size: 13px; }
+.coincard b { font: 400 30px/1 var(--disp); color: var(--ph-hot); overflow-wrap: anywhere; }
+.coincard .cname { color: var(--ph); font-size: 14px; }
+.coincard .cstat { color: var(--ph-dim); font-size: 13px; min-height: 1.3em; }
+.coincard .cgo { color: var(--amber); font-size: 13px; margin-top: 4px; }
+.coincard.f { border-color: var(--ph-dim); }
+.coins a.launchbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }

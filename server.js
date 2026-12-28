@@ -10,6 +10,7 @@ const live = require('./live');
 const antennasLib = require('./antennas');
 const xposts = require('./xposts');
 const campaign = require('./campaign');
+const sigLib = require('./signals');
 const card = require('./card');
 const lore = require('./lore');
 
@@ -453,7 +454,7 @@ async function adminAir(req, res) {
 }
 // Each extra is on unless its variable is set to off, so any of them can be switched off in Railway without a code change.
 const featureOn = (k) => !/^(0|off|false|no)$/i.test(env(k));
-const features = () => ({ recordings: featureOn('RECORDINGS'), antennas: featureOn('ANTENNAS'), background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
+const features = () => ({ signals: featureOn('SIGNALS'), recordings: featureOn('RECORDINGS'), antennas: featureOn('ANTENNAS'), background: featureOn('BACKGROUND'), listeners: featureOn('LISTENERS'), ambient: featureOn('AMBIENT'), autoInterrupts: featureOn('AUTO_INTERRUPTS'), interrupts: featureOn('INTERRUPTS'), clips: featureOn('CLIPS'), voice: featureOn('VOICE'), sound: featureOn('SOUND'), broadcast: featureOn('BROADCAST'), morse: featureOn('MORSE') });
 // Listening now: each open tab sends a random id with its poll; tabs seen in the last 45 seconds are counted.
 // Nothing about the visitor is kept beyond that id and the time.
 const listeners = new Map();
@@ -467,7 +468,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), recording: aged(f.recordings ? loadRec(c) : null), prelaunch: f.recordings ? preState(c) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), recording: aged(f.recordings ? loadRec(c) : null), prelaunch: f.recordings ? preState(c) : null, relay: f.signals ? aged(loadRelays(c).list[0] || null) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -523,6 +524,105 @@ function sharePage(req, res, m) {
     + '<a href="/" style="color:#ffb547">Open the receiver</a></body></html>';
   res.writeHead(200, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=600' }, PAGE_HEADERS));
   res.end(html);
+}
+
+// ---- Antenna pages: one page per coin, /antenna/founder, /antenna/A-03 or /antenna/<mint> ----
+function findAntenna(key) {
+  const r = roster(); if (!r.founder) return null;
+  const k = String(key || '');
+  if (k === 'founder' || k === r.founder.mint) return { rec: r.founder, founder: true, id: 'founder', n: 0 };
+  const m = /^A-?(\d{1,4})$/i.exec(k);
+  const i = m ? Number(m[1]) - 1 : r.antennas.findIndex((a) => a.mint === k);
+  if (i < 0 || !r.antennas[i]) return null;
+  return { rec: r.antennas[i], founder: false, id: 'A-' + String(i + 1).padStart(2, '0'), n: i + 1 };
+}
+function freqOf(w) { let h = 2166136261; for (const ch of String(w)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } h >>>= 0; let f = 6.917 + (h % 997) / 997 * 0.12; if (Math.abs(f - 6.977) < 0.004) f += f < 6.977 ? -0.006 : 0.006; return f; }
+async function antennaApi(req, res, key) {
+  const a = findAntenna(key); if (!a) return send(res, 404, { error: 'No antenna by that name.' });
+  const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view();
+  const st = f.antennas ? array.state(snap) : null;
+  const live = a.founder ? (st && st.founder) : (st && st.antennas.find((x) => x.mint === a.rec.mint));
+  const rl = loadRelays(c), cool = c && rl.last[a.rec.mint] ? Math.max(0, rl.last[a.rec.mint] + SIGNAL_COOL - Date.now()) : 0;
+  send(res, 200, {
+    cluster: c.cluster, id: a.id, n: a.n, founder: a.founder, mint: a.rec.mint, symbol: a.rec.symbol || '', name: a.rec.name || '', img: a.rec.img || '', at: a.rec.at || null,
+    venue: a.rec.venue || null, freq: +freqOf(a.rec.mint).toFixed(3),
+    holders: live ? live.holders : null, mcapSol: live ? live.mcapSol : null, mcapUsd: live ? live.mcapUsd : null, progress: live ? live.progress : null, complete: live ? live.complete : null,
+    gain: live && live.gain != null ? live.gain : null, trades: live && live.trades ? live.trades : (a.founder && snap && snap.trades ? snap.trades.slice(0, 6).map((t) => ({ side: t.side, sol: t.sol, at: t.at })) : []),
+    array: st ? { count: st.count, gainDb: st.gainDb, founder: st.founder ? { symbol: st.founder.symbol, mint: st.founder.mint } : null } : null,
+    signals: f.signals && !rl.muted[a.rec.mint], cooldownMs: cool, relays: rl.list.filter((x) => x.mint === a.rec.mint).slice(0, 8),
+  });
+}
+function antennaPage(req, res, key) {
+  const a = findAntenna(key);
+  const base = baseUrl(req), sym = a && a.rec.symbol ? '$' + a.rec.symbol : '';
+  const title = a ? (a.founder ? 'The NIGHTJAR founder' + (sym ? ' ' + sym : '') : 'Antenna ' + a.id + ' raised' + (sym ? ': ' + sym : '')) : 'NIGHTJAR antenna';
+  const desc = a ? (a.founder ? 'The founder tower of the NIGHTJAR array, on 6.977 MHz.' : 'Relaying to NIGHTJAR on 6.977 MHz. Every coin launched on the pad raises an antenna.') : 'NIGHTJAR, 6.977 MHz.';
+  const img = a ? base + '/og/antenna/' + a.rec.mint + '.png' : base + '/og.png';
+  let html; try { html = fs.readFileSync(path.join(PUBLIC, 'antenna.html'), 'utf8'); } catch (e) { return send(res, 404, 'Not found'); }
+  const head = '<title>' + esc(title) + '</title><meta name="description" content="' + esc(desc) + '">'
+    + '<meta property="og:type" content="website"><meta property="og:title" content="' + esc(title) + '"><meta property="og:description" content="' + esc(desc) + '">'
+    + '<meta property="og:image" content="' + esc(img) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+    + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + esc(title) + '"><meta name="twitter:description" content="' + esc(desc) + '"><meta name="twitter:image" content="' + esc(img) + '">';
+  html = html.replace('<!--HEAD-->', head).replace('data-key=""', 'data-key="' + esc(key) + '"');
+  res.writeHead(a ? 200 : 404, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, PAGE_HEADERS));
+  res.end(html);
+}
+function antennaImage(req, res, mint) {
+  const a = findAntenna(mint); if (!a) return send(res, 404, 'Not found');
+  const host = hostOf(req), founder = roster().founder;
+  sendPng(res, cachedPng(['ant', mint, a.id, a.rec.symbol, host].join('|'), () => card.antennaCard({ host, id: a.founder ? 'FOUNDER' : a.id, symbol: a.rec.symbol, founderSymbol: founder && founder.symbol, founder: a.founder, freq: freqOf(a.rec.mint).toFixed(3) })));
+}
+
+// ---- Creator signals (see signals.js) ----
+const SIGNAL_COOL = Number(process.env.SIGNAL_COOLDOWN_MS) || 3 * 60000;
+const sigSecret = (() => { const f = path.join(DATA_DIR, 'signals-secret'); try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { const s = crypto.randomBytes(32).toString('hex'); try { fs.writeFileSync(f, s, { mode: 0o600 }); } catch (e2) { /* memory only */ } return s; } })();
+const sig = sigLib.makeSignals({ secret: sigSecret, cooldownMs: SIGNAL_COOL });
+const relaysFile = (c) => path.join(DATA_DIR, 'relays-' + c.cluster + '.json');
+function loadRelays(c) { try { const d = JSON.parse(fs.readFileSync(relaysFile(c), 'utf8')); return { list: d.list || [], muted: d.muted || {}, last: d.last || {} }; } catch (e) { return { list: [], muted: {}, last: {} }; } }
+function saveRelays(c, d) { fs.writeFileSync(relaysFile(c), JSON.stringify(d)); }
+// The creator: the wallet that launched the coin on the pad (for the founder, FOUNDER_WALLET also counts).
+function creatorOf(a) { const c = cfg(); return [a.rec.wallet, a.founder ? c.founderWallet : null].filter(Boolean); }
+async function antennaNonce(req, res, mint) {
+  const a = findAntenna(mint); if (!a || a.rec.mint !== mint) return send(res, 404, { error: 'No antenna for that coin.' });
+  if (limited('nonce:' + clientIp(req), 60)) return send(res, 429, { error: 'Too many tries. Wait a while.' });
+  const n = sig.nonce(mint);
+  send(res, 200, { nonce: n, message: sigLib.message(hostOf(req), mint, n) });
+}
+async function antennaVerify(req, res, mint) {
+  const body = await jsonBody(req, res, 2048); if (!body) return;
+  const a = findAntenna(mint); if (!a || a.rec.mint !== mint) return send(res, 404, { error: 'No antenna for that coin.' });
+  const wallet = String(body.wallet || ''), n = String(body.nonce || '');
+  if (!sig.takeNonce(n, mint)) return send(res, 400, { error: 'That sign-in expired. Try again.' });
+  if (!sigLib.verifySig(wallet, sigLib.message(hostOf(req), mint, n), String(body.signature || ''))) return send(res, 400, { error: 'The signature didn\u2019t check out.' });
+  if (!creatorOf(a).includes(wallet)) return send(res, 403, { error: 'This wallet didn\u2019t launch ' + (a.rec.symbol ? '$' + a.rec.symbol : 'this coin') + '. Only its creator can send signals from here.', creator: false });
+  send(res, 200, { ok: true, token: sig.session(mint, wallet), creator: true });
+}
+async function antennaSignal(req, res, mint) {
+  const body = await jsonBody(req, res, 2048); if (!body) return;
+  const c = cfg(), f = features();
+  if (!f.signals) return send(res, 403, { error: 'Creator signals are switched off on this station.' });
+  const a = findAntenna(mint); if (!a || a.rec.mint !== mint) return send(res, 404, { error: 'No antenna for that coin.' });
+  const who = sig.checkSession(body.token, mint);
+  if (!who || !creatorOf(a).includes(who.wallet)) return send(res, 401, { error: 'Connect the wallet that launched this coin first.' });
+  const d = loadRelays(c);
+  if (d.muted[mint]) return send(res, 403, { error: 'This antenna can\u2019t send signals right now.' });
+  const left = (d.last[mint] || 0) + SIGNAL_COOL - Date.now();
+  if (left > 0) return send(res, 429, { error: 'The tower is still relaying your last signal. Try again in ' + Math.ceil(left / 1000) + ' seconds.', cooldownMs: left });
+  const t = sigLib.clean(body.text); if (t.error) return send(res, 400, { error: t.error });
+  const r = { id: Math.max(d.list[0] ? d.list[0].id + 1 : 0, Date.now()), mint, antenna: a.id, symbol: a.rec.symbol || '', text: t.text, at: Date.now() };
+  d.list.unshift(r); d.list = d.list.slice(0, 60); d.last[mint] = r.at; saveRelays(c, d);
+  console.log('Signal from ' + a.id + ' (' + mint + '): ' + r.text);
+  signal('relay');
+  send(res, 200, { ok: true, relay: r, cooldownMs: SIGNAL_COOL });
+}
+// Admin: see recent creator signals, take one down, or mute an antenna.
+async function adminRelays(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 1024); if (!body) return;
+  const c = cfg(), d = loadRelays(c);
+  if (body.remove) { d.list = d.list.filter((x) => x.id !== Number(body.remove)); saveRelays(c, d); signal('relay'); }
+  if (body.mute) { if (body.on === false) delete d.muted[body.mute]; else d.muted[body.mute] = Date.now(); saveRelays(c, d); }
+  send(res, 200, { ok: true, list: d.list.slice(0, 30), muted: d.muted, on: features().signals });
 }
 
 // Public: what the front end needs. The coin it shows is the founder.
@@ -861,6 +961,7 @@ const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/admin': ['admin.html', 'text/html; charset=utf-8'],
   '/admin/xpost': ['xpost.html', 'text/html; charset=utf-8'],
+  '/antenna.js': ['antenna.js', 'application/javascript; charset=utf-8'],
   '/admin/xpost/': ['xpost.html', 'text/html; charset=utf-8'],
   '/xpost.js': ['xpost.js', 'application/javascript; charset=utf-8'],
   '/launch': ['launch.html', 'text/html; charset=utf-8'],
@@ -920,6 +1021,7 @@ const ROUTES = {
   'POST /api/admin/recording': adminRec,
   'POST /api/admin/prelaunch': adminPre,
   'POST /api/admin/xposts': adminXposts,
+  'POST /api/admin/relays': adminRelays,
   'POST /api/admin/campaign': adminCamp,
   'POST /api/admin/campaign/edit': adminCampEdit,
   'POST /api/admin/campaign/send': adminCampSend,
@@ -931,6 +1033,7 @@ const server = http.createServer(async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname, route = ROUTES[req.method + ' ' + p];
     if (route) return await route(req, res);
     { const m = /^\/api\/rpc\/(mainnet|devnet)$/.exec(p); if (m && req.method === 'POST') return await rpcProxy(req, res, m[1]); }
+    { const m = /^\/api\/antenna\/([1-9A-HJ-NP-Za-km-z]{32,44})\/(nonce|verify|signal)$/.exec(p); if (m && req.method === 'POST') return await (m[2] === 'nonce' ? antennaNonce : m[2] === 'verify' ? antennaVerify : antennaSignal)(req, res, m[1]); }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     if (p === '/api/state') return publicState(res);
     if (p === '/api/launch/recent') return publicRecent(req, res);
@@ -940,6 +1043,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/og.png') return siteImage(req, res);
     { const sm = /^\/og\/([a-z]+)\/(\d{1,7})\/([A-Za-z0-9_-]{1,12})\.png$/.exec(p); if (sm) return shareImage(req, res, sm); }
     { const sm = /^\/s\/([a-z]+)\/(\d{1,7})\/([A-Za-z0-9_-]{1,12})$/.exec(p); if (sm) return sharePage(req, res, sm); }
+    { const am = /^\/antenna\/(founder|A-?\d{1,4}|[1-9A-HJ-NP-Za-km-z]{32,44})\/?$/i.exec(p); if (am) return antennaPage(req, res, am[1]); }
+    { const am = /^\/api\/antenna\/(founder|A-?\d{1,4}|[1-9A-HJ-NP-Za-km-z]{32,44})$/i.exec(p); if (am) return await antennaApi(req, res, am[1]); }
+    { const am = /^\/og\/antenna\/([1-9A-HJ-NP-Za-km-z]{32,44})\.png$/.exec(p); if (am) return antennaImage(req, res, am[1]); }
     if (p === '/api/health') return send(res, 200, { ok: true });
     if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n'); }
     if (p === THREE_URL) return serveThree(req, res);

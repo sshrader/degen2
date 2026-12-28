@@ -518,6 +518,8 @@
   }
   window.addEventListener('load', function () { if (window.MF_LIVE) window.MF_LIVE.on(airFromData); });
 
+  // A creator's signal relayed to the founder: keyed quietly in Morse, if nothing else is on air.
+  document.addEventListener('nj:relay', function (e) { var r = e.detail || {}; if (!on || !ctx || reading || F.morse === false || !r.text) return; morse(r.text, { background: true, local: true }); });
   // Two towers trading a call: a faint chirp, only with sound on and nothing else on air.
   document.addEventListener('nj:chatter', function (e) { if (!on || !ctx || reading) return; var st = e.detail && e.detail.step; tone(35, 0.025, st ? 1500 : 1900); setTimeout(function () { if (on && !reading) tone(35, 0.02, st ? 1300 : 2100); }, 70); });
   window.NJ_RADIO = {

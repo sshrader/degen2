@@ -9,7 +9,7 @@ const RAW = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'vt323-atl
 const FONTS = {};
 for (const k of Object.keys(RAW)) { const f = RAW[k]; FONTS[k] = { W: f.W, H: f.H, glyphs: f.glyphs, alpha: zlib.gunzipSync(Buffer.from(f.data, 'base64')) }; }
 const W = 1200, H = 630;
-const COLORS = { hot: [255, 230, 191], ph: [255, 181, 71], dim: [168, 116, 47], faint: [74, 52, 21], amber: [127, 231, 255] };
+const COLORS = { hot: [255, 230, 191], ph: [255, 181, 71], dim: [168, 116, 47], faint: [74, 52, 21], amber: [127, 231, 255], red: [255, 90, 90] };
 
 // size: 40, 80 (40 doubled), 112 or 224 (112 doubled). The doubled sizes keep the pixel look.
 function fontFor(size) { return size >= 224 ? [FONTS[112], 2] : size >= 112 ? [FONTS[112], 1] : size >= 80 ? [FONTS[40], 2] : [FONTS[40], 1]; }
@@ -46,7 +46,7 @@ function blur(src, r) {
 }
 
 // lines: [{ text, size, color, x, y, align }]. y is the top of the line.
-function render(lines, wave) {
+function render(lines, wave, shapes) {
   const rgb = Buffer.alloc(W * H * 3);
   // Night sky: a deep blue centre fading to black at the edges.
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -72,6 +72,22 @@ function render(lines, wave) {
     }
     for (let i = 0; i < m.length; i++) if (m[i] > glow[i]) glow[i] = m[i];
     masks.unshift([m, COLORS.dim]);
+  }
+  // Line drawings (a mast): each { segs: [[x1,y1,x2,y2],…], w, color }, antialiased by distance to the segment.
+  for (const sh of shapes || []) {
+    const m = new Uint8Array(W * H), r = sh.w / 2;
+    for (const [x1, y1, x2, y2] of sh.segs) {
+      const minX = Math.max(0, Math.floor(Math.min(x1, x2) - r - 1)), maxX = Math.min(W - 1, Math.ceil(Math.max(x1, x2) + r + 1));
+      const minY = Math.max(0, Math.floor(Math.min(y1, y2) - r - 1)), maxY = Math.min(H - 1, Math.ceil(Math.max(y1, y2) + r + 1));
+      const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
+      for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L2)), px = x1 + t * dx - x, py = y1 + t * dy - y;
+        const a = Math.max(0, Math.min(1, r + 0.5 - Math.sqrt(px * px + py * py)));
+        const v = Math.round(a * 255); if (v > m[y * W + x]) m[y * W + x] = v;
+      }
+    }
+    for (let i = 0; i < m.length; i++) if (m[i] > glow[i]) glow[i] = m[i];
+    masks.push([m, COLORS[sh.color] || COLORS.ph]);
   }
   const g = blur(glow, 9);
   for (let i = 0; i < W * H; i++) {
@@ -110,4 +126,24 @@ function scoreCard({ host, symbol, big, line }) {
   l.push({ text: line, size: fit(line, [80, 40], W - 120), color: 'ph', y: 410, align: 'center' });
   return render(l, 376);
 }
-module.exports = { siteCard, scoreCard, measure };
+// A lattice mast: legs, rungs, cross braces, whip and dipole, from base (cx, base) up to top.
+function mastSegs(cx, base, top, bw, tw, n) {
+  const at = (k, side) => { const y = base - (base - top) * k / n, w = bw + (tw - bw) * k / n; return [cx + side * w / 2, y]; };
+  const segs = [[...at(0, -1), ...at(n, -1)], [...at(0, 1), ...at(n, 1)]];
+  for (let k = 0; k <= n; k++) segs.push([...at(k, -1), ...at(k, 1)]);
+  for (let k = 0; k < n; k++) { segs.push([...at(k, -1), ...at(k + 1, 1)]); segs.push([...at(k, 1), ...at(k + 1, -1)]); }
+  const h = base - top; segs.push([cx, top, cx, top - h * 0.12]); segs.push([cx - tw * 1.6, top + h * 0.05, cx + tw * 1.6, top + h * 0.05]);
+  return segs;
+}
+// One coin's antenna: its mast on the right, its name on the left.
+function antennaCard({ host, id, symbol, founderSymbol, founder, freq }) {
+  const l = chrome(host, founderSymbol);
+  const big = symbol ? '$' + symbol : id;
+  l.push({ text: founder ? 'THE FOUNDER' : 'ANTENNA ' + id, size: 80, color: 'ph', x: 72, y: 150 });
+  l.push({ text: big, size: fit(big, [224, 112, 80], 760), color: 'hot', x: 72, y: 250 });
+  l.push({ text: founder ? 'the source of the array, ' + freq + ' MHz' : 'relaying to NIGHTJAR from ' + freq + ' MHz', size: 40, color: 'dim', x: 72, y: 470 });
+  const top = founder ? 170 : 210, bt = top - (500 - top) * 0.12 - 4;
+  const shapes = [{ segs: mastSegs(1010, 500, top, 150, 22, founder ? 8 : 7), w: 4, color: founder ? 'hot' : 'ph' }, { segs: [[1010, bt, 1010, bt]], w: 15, color: founder ? 'hot' : 'red' }];
+  return render(l, 0, shapes);
+}
+module.exports = { siteCard, scoreCard, antennaCard, measure };
