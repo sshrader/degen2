@@ -65,11 +65,7 @@
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
     if ($('rlist')) relays();
-    if ($('pteaser')) {
-      var ts = st.teaserStatus || { state: st.teaser ? 'on' : 'off' };
-      $('pteaser').hidden = ts.state === 'off';
-      if (ts.state === 'lifted') $('pteaser').textContent = 'PRELAUNCH=true is set, but the teaser is lifted: a countdown already went live (' + new Date(ts.at).toLocaleString() + '). Press End pre-launch to bring the teaser back.';
-    }
+    teaserNow(st.teaserStatus);
     preNow(st.prelaunch); if (st.prelaunch && $('pevery')) $('pevery').value = String(st.prelaunch.every);
     if (st.airplay) { airSet(!!st.airplay.on); if ($('airevery')) $('airevery').value = String(st.airplay.every || 5); airNow(st.airplay, st.features); }
     iNow(st.interrupt); if ($('iauto') && st.features) $('iauto').textContent = st.features.interrupts === false ? 'off (INTERRUPTS=off)' : st.features.autoInterrupts ? 'on' : 'off';
@@ -163,6 +159,30 @@
     });
   }
   on('rrefresh', 'click', function () { relays(); });
+
+  /* ---------- teaser ---------- */
+  function teaserNow(ts) {
+    if (!$('tnow')) return;
+    ts = ts || { state: 'off' };
+    var t = ts.admin, end = t && t.until ? ' until ' + new Date(t.until).toLocaleString() : t ? ' until you end it' : '';
+    $('tnow').textContent = ts.state === 'on' ? 'Now: the teaser is running' + (t ? end : ' (PRELAUNCH=true in Railway)') + '. Start the countdown below when you are ready.'
+      : ts.state === 'lifted' ? 'Now: off. A countdown went live at ' + new Date(ts.at).toLocaleString() + ' and lifted it. Start the teaser again to bring it back.'
+      : 'Now: off.';
+  }
+  on('tstart', 'click', function () {
+    $('tstart').disabled = true;
+    post('/api/admin/teaser', { hours: $('tfor').value ? +$('tfor').value : null }).then(function (r) {
+      $('tstart').disabled = false;
+      say('tmsg', r.ok ? 'Teaser on. Open pages switch over within a few seconds.' : (r.json.error || 'Failed.'), r.ok ? 'ok' : 'err');
+      if (r.ok) teaserNow(r.json.teaserStatus);
+    });
+  });
+  on('tend', 'click', function () {
+    post('/api/admin/teaser', { end: true }).then(function (r) {
+      say('tmsg', r.ok ? (r.json.teaserStatus.state === 'on' ? 'Ended here, but PRELAUNCH=true in Railway keeps it on. Remove that variable too.' : 'Teaser ended. The site is open.') : (r.json.error || 'Failed.'), r.ok ? 'ok' : 'err');
+      if (r.ok) teaserNow(r.json.teaserStatus);
+    });
+  });
 
   /* ---------- pre-launch ---------- */
   function preNow(p) {

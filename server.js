@@ -386,14 +386,32 @@ setInterval(() => { campTick().catch((e) => console.error('campaign:', e.message
 
 // ---- Teaser mode (PRELAUNCH=true): the station is on air but shows no coins and no launch pad, so people can find it
 // and follow it before launch. Start the countdown in /admin when ready: at go-live the teaser lifts by itself.
+// It runs while PRELAUNCH=true is set or a teaser started on /admin is running (until it is ended, or for 12, 24 or 48
+// hours), and ends at go-live: a countdown that reaches go-live after the teaser began lifts it.
 const teaserSet = () => ['true', '1', 'on', 'yes'].includes(env('PRELAUNCH').toLowerCase());
-function teaserOn() {
-  if (!teaserSet()) return false;
-  const p = loadPre(cfg());
-  return !(p && Date.now() >= p.until);
+const teaserFile = (c) => path.join(DATA_DIR, 'teaser-' + c.cluster + '.json');
+function loadTeaser(c) { try { const t = JSON.parse(fs.readFileSync(teaserFile(c), 'utf8')); return t && t.since && (!t.until || t.until > Date.now()) ? t : null; } catch (e) { return null; } }
+function teaserStatus() {
+  const c = cfg(), t = loadTeaser(c), set = teaserSet();
+  if (!set && !t) return { state: 'off' };
+  const p = loadPre(c), since = t ? t.since : 0;
+  if (p && Date.now() >= p.until && p.until >= since) return { state: 'lifted', at: p.until, env: set, admin: t };
+  return { state: 'on', env: set, admin: t };
 }
-// For /admin: why the teaser is or isn't showing.
-function teaserStatus() { if (!teaserSet()) return { state: 'off' }; const p = loadPre(cfg()); return p && Date.now() >= p.until ? { state: 'lifted', at: p.until } : { state: 'on' }; }
+function teaserOn() { return teaserStatus().state === 'on'; }
+async function adminTeaser(req, res) {
+  if (!guardAdmin(req, res)) return;
+  const body = await jsonBody(req, res, 1024); if (!body) return;
+  const c = cfg();
+  if (body.end) { try { fs.unlinkSync(teaserFile(c)); } catch (e) { /* none */ } }
+  else {
+    const hours = body.hours == null || body.hours === '' ? 0 : Number(body.hours);
+    if (![0, 12, 24, 48].includes(hours)) return send(res, 400, { error: 'Pick until I end it, 12, 24 or 48 hours.' });
+    fs.writeFileSync(teaserFile(c), JSON.stringify({ since: Date.now(), until: hours ? Date.now() + hours * 3600000 : null }));
+  }
+  signal('prelaunch');
+  send(res, 200, { ok: true, teaserStatus: teaserStatus() });
+}
 
 // ---- Pre-launch: until the go-live time, every open receiver plays damaged recordings more often and counts down.
 const preFile = (c) => path.join(DATA_DIR, 'prelaunch-' + c.cluster + '.json');
@@ -1042,6 +1060,7 @@ const ROUTES = {
   'POST /api/admin/broadcast': adminBcast,
   'POST /api/admin/recording': adminRec,
   'POST /api/admin/prelaunch': adminPre,
+  'POST /api/admin/teaser': adminTeaser,
   'POST /api/admin/xposts': adminXposts,
   'POST /api/admin/relays': adminRelays,
   'POST /api/admin/campaign': adminCamp,

@@ -404,6 +404,25 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     fs.unlinkSync(pf); delete process.env.PRELAUNCH;
   }
 
+  // Teaser from /admin: until ended or for a set time; a newer teaser ignores an old countdown's go-live.
+  {
+    const pf = path.join(process.env.DATA_DIR, 'prelaunch-devnet.json');
+    fs.writeFileSync(pf, JSON.stringify({ until: Date.now() - 3600000, every: 2 })); // an old test countdown that went live
+    check('starting the teaser needs the admin token', (await post('/api/admin/teaser', {}, { admin: false })).status === 401);
+    check('the teaser takes until-ended, 12, 24 or 48 hours', (await post('/api/admin/teaser', { hours: 5 })).status === 400);
+    const t1 = await post('/api/admin/teaser', { hours: 24 });
+    const lv = await (await fetch(base + '/api/live')).json();
+    check('a teaser started on /admin runs, despite an old countdown', t1.json.teaserStatus.state === 'on' && lv.teaser === true && !lv.coin && t1.json.teaserStatus.admin.until > Date.now() + 23 * 3600000);
+    await new Promise((ok) => setTimeout(ok, 20));
+    fs.writeFileSync(pf, JSON.stringify({ until: t1.json.teaserStatus.admin.since + 5, every: 2 })); // a countdown reaches go-live after it began
+    check('go-live lifts the teaser', (await (await fetch(base + '/api/live')).json()).teaser === false);
+    fs.unlinkSync(pf);
+    await post('/api/admin/teaser', {});
+    check('until I end it', (await (await fetch(base + '/api/live')).json()).teaser === true);
+    await post('/api/admin/teaser', { end: true });
+    check('ending it opens the site', (await (await fetch(base + '/api/live')).json()).teaser === false);
+  }
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

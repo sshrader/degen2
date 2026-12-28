@@ -77,7 +77,17 @@
       </section>
 
       <section class="panel">
-        <h2>Pre-launch</h2>
+        <h2>Teaser</h2>
+        <p class="d">Before the countdown, run the station as a mystery: the main page shows no coins, no contract address and no launch pad, the founder mast stands unlit, and recordings (mostly the 30-second reels) play every two or three minutes. People can find it and follow it. It ends when its time runs out, when you end it, or when a countdown reaches go-live.</p>
+        <div class="row">
+          <label class="inline">Run it <select id="tfor"><option value="">until I end it</option><option value="12">for 12 hours</option><option value="24">for 24 hours</option><option value="48">for 48 hours</option></select></label>
+          <button type="button" id="tstart">Start teaser</button><button type="button" class="ghost warn" id="tend">End teaser</button><span class="msg" id="tmsg" role="status"></span>
+        </div>
+        <p class="d" id="tnow">Now: off.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Countdown to go-live</h2>
         <p class="d">Before you go live (24 to 36 hours works well), every open receiver counts down to the go-live time and plays damaged recordings more often. At 36, 30, 24, 18, 12, 9, 6, 3, 2 and 1 hours, then 30, 15, 10, 5 and 1 minutes, the station broadcasts the countdown (chimes and a spoken line; the big marks also go full screen), and it counts the last ten seconds out loud. Starting pre-launch also writes a campaign of posts for X down to go-live: see <a href="/admin/xpost" target="_blank" rel="noopener">Posts for X</a>. At go-live, every receiver that is counting down gets a burst of static and the station announces itself on screen. Then recordings go back to every 4 to 8 minutes.</p>
         <div class="row">
           <label class="inline">Go live at <input type="datetime-local" id="pwhen"></label>
@@ -85,7 +95,7 @@
         </div>
         <div class="row"><button type="button" id="pstart">Start pre-launch</button><button type="button" class="ghost" id="ptest">Run a 10-minute test countdown</button><button type="button" class="ghost warn" id="pclear">End pre-launch</button><span class="msg" id="pmsg" role="status"></span></div>
         <p class="d" id="pnow">Now: off.</p>
-        <p class="d" id="pteaser" hidden>Teaser mode is on (<code>PRELAUNCH=true</code> in Railway): the main page shows no coins, no contract address and no launch pad, and plays recordings every few minutes. Start the countdown here when you're ready; at go-live the teaser lifts by itself and the site opens up. Remove the variable afterwards.</p>
+
         <p class="d">The test runs the real thing on every open receiver, ten minutes from now: marks at 10, 5, 4, 3, 2 and 1 minutes and 30 seconds (10, 5 and 1 also go full screen), the spoken final count and go-live. It writes no posts for X. End pre-launch stops it.</p>
       </section>
 
