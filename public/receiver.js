@@ -243,7 +243,9 @@
     function sayOn(m, code, secs) { m.say = code; m.sayT = t + (secs || 1.8); m.flash = Math.max(m.flash, 0.6); }
     function chatter() {
       if (masts.length < 2 || document.hidden) return;
-      var a = masts[Math.floor(Math.random() * masts.length)], others = masts.filter(function (x) { return x !== a; }), b = others[Math.floor(Math.random() * others.length)];
+      var free = masts.filter(function (x) { return !(x.speak && t < x.speak); }); // a tower playing a tape doesn't chatter
+      if (free.length < 2) return;
+      var a = free[Math.floor(Math.random() * free.length)], others = free.filter(function (x) { return x !== a; }), b = others[Math.floor(Math.random() * others.length)];
       var pair = CHAT[Math.floor(Math.random() * CHAT.length)];
       sayOn(a, pair[0]);
       try { document.dispatchEvent(new CustomEvent('nj:chatter', { detail: { step: 0 } })); } catch (e) { /* fine */ }
@@ -262,7 +264,7 @@
       var pool = masts.filter(function (x) { return !x.a.founder; }); if (!pool.length) pool = masts;
       var m = pool[Math.floor(Math.random() * pool.length)]; if (!m) return;
       var d = e.detail || {};
-      m.speak = t + (d.sec || 5); m.say = '\u25B8 tape ' + String((d.n || 0) + 1).padStart(2, '0'); m.sayT = m.speak;
+      m.speak = t + (d.sec || 5); m.say = '\u25B8 ' + (d.name || 'tape ' + String((d.n || 0) + 1).padStart(2, '0')); m.sayT = m.speak;
       wake();
     });
     function stepArray(dt) {

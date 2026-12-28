@@ -621,3 +621,5 @@ body.antp .crt { height: auto; min-height: 100dvh; display: block; }
 .coincard .cgo { color: var(--amber); font-size: 13px; margin-top: 4px; }
 .coincard.f { border-color: var(--ph-dim); }
 .coins a.launchbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }
+/* teaser (PRELAUNCH=true): the station is on air, but no coins or launch pad yet */
+body.teaser .dock [data-app="coins"], body.teaser .dock [data-app="antennas"], body.teaser .dock .launchbtn, body.teaser .dock .pay { display: none !important; }

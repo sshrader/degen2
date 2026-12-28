@@ -386,6 +386,24 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     check(f + ' has no two functions with the same name', !dup.length, dup.join(', '));
   }
 
+  // Teaser mode: PRELAUNCH=true hides every coin and the launch pad until go-live, then lifts by itself.
+  {
+    const before = await (await fetch(base + '/api/live')).json();
+    process.env.PRELAUNCH = 'true';
+    const tz = await (await fetch(base + '/api/live')).json();
+    check('teaser mode hides the coin and the array', tz.teaser === true && !tz.coin && tz.array && tz.array.founder === null && (await (await fetch(base + '/api/state')).json()).coin === null, JSON.stringify({ coin: tz.coin, founder: tz.array && tz.array.founder }));
+    const lp = await fetch(base + '/launch', { redirect: 'manual' });
+    check('teaser mode closes the launch pad', lp.status === 302 && (await post('/api/launch/state', {}, { admin: false })).status === 503);
+    const fcoin = before.array && before.array.founder ? before.array.founder.mint : null;
+    check('teaser mode hides antenna pages', !fcoin || (await fetch(base + '/antenna/founder')).status === 404);
+    // a countdown whose go-live has passed lifts the teaser
+    const pf = path.join(process.env.DATA_DIR, 'prelaunch-devnet.json');
+    fs.writeFileSync(pf, JSON.stringify({ until: Date.now() - 1000, every: 2 }));
+    const after = await (await fetch(base + '/api/live')).json();
+    check('at go-live the teaser lifts by itself', after.teaser === false && (!before.coin || (after.coin && after.coin.mint === before.coin.mint)));
+    fs.unlinkSync(pf); delete process.env.PRELAUNCH;
+  }
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

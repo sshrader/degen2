@@ -65,6 +65,7 @@
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
     if ($('rlist')) relays();
+    if ($('pteaser')) $('pteaser').hidden = !st.teaser;
     preNow(st.prelaunch); if (st.prelaunch && $('pevery')) $('pevery').value = String(st.prelaunch.every);
     if (st.airplay) { airSet(!!st.airplay.on); if ($('airevery')) $('airevery').value = String(st.airplay.every || 5); airNow(st.airplay, st.features); }
     iNow(st.interrupt); if ($('iauto') && st.features) $('iauto').textContent = st.features.interrupts === false ? 'off (INTERRUPTS=off)' : st.features.autoInterrupts ? 'on' : 'off';

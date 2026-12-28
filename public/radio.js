@@ -84,6 +84,9 @@
     var rc = d.recording;
     if (rc && rc.id && rc.id > store.get('recNow', 0)) { store.set('recNow', rc.id); if ((rc.age != null ? rc.age : Date.now() - rc.at) < 300000 && F.recordings !== false) whenQuiet(function () { tape(rc.n - 1); }, 1200); }
     applyPre(d.prelaunch);
+    // Teaser (PRELAUNCH=true): no coins or launch pad on the page, and recordings, mostly reels, every few minutes.
+    var wasTease = TEASE; TEASE = !!d.teaser; document.body.classList.toggle('teaser', TEASE);
+    if (TEASE && !wasTease && recTimer && !PRE) recNext((10 + Math.random() * 15) * 1000);
     recStart();
     var b = $('snd'); if (b) b.hidden = F.sound === false;
     var r = $('replay'); if (r) r.hidden = F.broadcast === false;
@@ -330,13 +333,16 @@
   async function tape(n, opts) {
     opts = opts || {};
     var list = await tapeIndex(); if (!list.length) return false;
-    var i = n != null && list[n] ? n : Math.floor(Math.random() * list.length);
-    if (n == null && i === lastTape) i = (i + 1) % list.length;
+    // n: a tape by number; else a random one, a reel if opts.long, a short tape if opts.long === false
+    var pool = list.map(function (t, k) { return k; }).filter(function (k) { return opts.long == null || !!list[k].long === !!opts.long; });
+    if (!pool.length) pool = list.map(function (t, k) { return k; });
+    var i = n != null && list[n] ? n : pool[Math.floor(Math.random() * pool.length)];
+    if (n == null && i === lastTape && pool.length > 1) i = pool[(pool.indexOf(i) + 1) % pool.length];
     lastTape = i;
-    var tp = list[i], term = window.NJ_TERM, label = 'tape ' + String(i + 1).padStart(2, '0');
+    var tp = list[i], term = window.NJ_TERM, label = tp.name || 'tape ' + String(i + 1).padStart(2, '0');
     var line = term ? term.out('~ a damaged recording on 6.977, ' + label + ': "', 'amb') : null, head = line ? line.textContent : '';
     reading = true; emit(true, 1, 'tape');
-    try { document.dispatchEvent(new CustomEvent('nj:tape', { detail: { n: i, sec: tp.sec, text: tp.text } })); } catch (e) { /* fine */ }
+    try { document.dispatchEvent(new CustomEvent('nj:tape', { detail: { n: i, sec: tp.sec, text: tp.text, name: label } })); } catch (e) { /* fine */ }
     var dur = tp.sec * 1000, src = null;
     try {
       if (on && ctx) {
@@ -368,18 +374,20 @@
   }
   // Recordings also surface on their own: the first about a minute after the page opens, then every 4 to 8 minutes.
   // Before go-live (pre-launch, set in /admin) they come every 1 to 5 minutes, and the first within about 20 seconds.
-  var recTimer = null, PRE = null, preDeadline = 0, wentLive = false;
-  function recGap() { return PRE ? PRE.every * (0.7 + Math.random() * 0.6) * 60000 : (4 + Math.random() * 4) * 60000; }
+  var TEASE = false, recTimer = null, PRE = null, preDeadline = 0, wentLive = false;
+  // Before go-live, most of what plays is a reel (about 30 seconds); after, a reel now and then. Not in the last six minutes.
+  function reelNext() { if (preDeadline && preDeadline - Date.now() < 6 * 60000) return false; return Math.random() < (PRE || TEASE ? 0.65 : 0.25); }
+  function recGap() { return PRE ? PRE.every * (0.7 + Math.random() * 0.6) * 60000 : TEASE ? (1.8 + Math.random() * 1.4) * 60000 : (4 + Math.random() * 4) * 60000; }
   function recNext(ms) {
     clearTimeout(recTimer);
     recTimer = setTimeout(function () {
       if (F.recordings === false) { recTimer = null; return; }
       if (preDeadline && preDeadline - Date.now() < 120000) recNext(30000); // keep the last two minutes clear for the countdown
-      else if (airIdle()) tape(null, { background: !PRE }).then(function () { recNext(recGap()); }, function () { recNext(240000); });
+      else if (airIdle()) tape(null, { background: !PRE, long: reelNext() }).then(function () { recNext(recGap()); }, function () { recNext(240000); });
       else recNext(15000);
     }, ms);
   }
-  function recStart() { if (recTimer || F.recordings === false) return; recNext(PRE ? (10 + Math.random() * 15) * 1000 : (40 + Math.random() * 40) * 1000); }
+  function recStart() { if (recTimer || F.recordings === false) return; recNext(PRE || TEASE ? (10 + Math.random() * 15) * 1000 : (40 + Math.random() * 40) * 1000); }
   function applyPre(p) {
     var was = !!PRE;
     PRE = p && p.left > 0 ? p : null;
@@ -488,7 +496,7 @@
   async function airOnce() {
     var term = window.NJ_TERM, kind = pickA(['tape', 'tape', 'tape', 'numbers', 'numbers', 'morse', 'morse', 'voice', 'phonetic', 'static']);
     if (kind === 'morse') { await morse(pickA(AIR_MORSE), { background: true }); return; }
-    if (kind === 'tape') { await tape(null, { background: true }); return; }
+    if (kind === 'tape') { await tape(null, { background: true, long: Math.random() < 0.2 }); return; }
     reading = true; emit(true, -1);
     try {
       if (kind === 'numbers') {

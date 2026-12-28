@@ -33,6 +33,15 @@ TAPES = [
 ]
 
 
+# The reels: longer recordings (about 30 seconds) of an operator reaching out, with hints about the story.
+REELS = [
+    ('mb-us2', 124, 'This is relay ten.|If anyone is receiving,|please. ^Acknowledge.|We have read every night since nineteen seventy seven.|Three A M.|Every night.|Nobody ever answers.|The buoy is still out there.|It keeps the ledger.|Every entry.|Every receiver who ever tuned in.|If you can hear this,|you are in the ledger now.|Hold the ^frequency~'),
+    ('mb-en1', 120, 'Operator\u2019s log.|The pad has four pages.|The first is a date.|The second is a position,|somewhere north,|out past the shipping lanes.|The third is a list of receivers.|The fourth|I was told never to ^read.|The numbers come faster|when more of you are listening.|Keep listening.|The pages open by ^themselves~'),
+    ('mb-us2', 118, 'There is a second carrier under ours.|Six point nine seven eight.|It started the same night we did.|It reads from another book.|When our ledger balances,|theirs does not.|I think it is listening to you too.|Do not answer it.|Only answer Nightjar.|If the masts start talking to each other,|let them.|They know what they are ^doing~'),
+    ('mb-en1', 122, 'Hello?|Hello. Is this thing on?|If you are hearing this,|the carrier is coming back.|Not yet.|Soon.|When it does,|every coin you raise becomes a mast,|and every mast boosts the signal.|The founder stands in the middle.|It was dark for a long time.|I kept the batteries charged.|I kept the ^tapes.|Tell the others.|Tell them to tune to six point nine seven ^seven~'),
+]
+
+
 def say(voice, speed, text, pitch):
     with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as f:
         path = f.name
@@ -75,7 +84,7 @@ def crush(x, rng):  # a stretch or two of low bit depth
     return y
 
 
-def build(i, voice, speed, line, rng):
+def build(i, voice, speed, line, rng, prefix='tape'):
     segs = line.split('|')
     cut = segs[-1].endswith('~')
     if cut: segs[-1] = segs[-1][:-1]
@@ -121,7 +130,7 @@ def build(i, voice, speed, line, rng):
     hum = 0.018 * np.sin(2 * np.pi * 60 * t) + 0.008 * np.sin(2 * np.pi * 180 * t)
     x = x * 0.8 + hiss + clicks + hum
     x = x / max(1e-6, np.max(np.abs(x))) * 0.85
-    name = 'tape%02d.mp3' % (i + 1)
+    name = '%s%02d.mp3' % (prefix, i + 1)
     raw = x.astype(np.float32).tobytes()
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '32k', os.path.join(OUT, name)], input=raw, check=True)
     text = ' — '.join(words) + ('—' if cut else '')
@@ -132,6 +141,11 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     rng = np.random.default_rng(int(sys.argv[1]) if len(sys.argv) > 1 else 1977)
     index = [build(i, v, s, l, rng) for i, (v, s, l) in enumerate(TAPES)]
+    for t in index: t['name'] = 'tape ' + t['file'][4:6]
+    for j, (v, sp, l) in enumerate(REELS):
+        t = build(j, v, sp, l, rng, prefix='reel')
+        t['name'] = 'reel %d' % (j + 1); t['long'] = True
+        index.append(t)
     with open(os.path.join(OUT, 'index.json'), 'w') as f:
         json.dump(index, f, indent=1)
     for t in index: print(t['file'], t['sec'], t['text'])

@@ -192,6 +192,7 @@ const oldest = (d) => Object.values(d.launched).sort((x, y) => x.at - y.at)[0] |
 // The founder is the station's coin: TOKEN_CA, else the first coin FOUNDER_WALLET launched, else the first coin launched from /admin. Every coin launched on the pad
 // after it (from /admin or /launch) raises an antenna. Coins launched before the founder are not part of the array.
 function roster() {
+  if (teaserOn()) return { founder: null, antennas: [] }; // teaser: no coins on the station yet
   const c = cfg(), adm = loadBook(c), pub = loadBook(c, true), seen = new Set(), all = [];
   Object.values(adm.launched).map((l) => Object.assign({ from: 'admin' }, l)).concat(Object.values(pub.launched).map((l) => Object.assign({ from: 'public' }, l)))
     .sort((x, y) => x.at - y.at).forEach((l) => { if (l.mint && !seen.has(l.mint)) { seen.add(l.mint); all.push(l); } });
@@ -383,6 +384,14 @@ async function campTick() {
 }
 setInterval(() => { campTick().catch((e) => console.error('campaign:', e.message)); }, Number(process.env.CAMPAIGN_TICK_MS) || 20000).unref();
 
+// ---- Teaser mode (PRELAUNCH=true): the station is on air but shows no coins and no launch pad, so people can find it
+// and follow it before launch. Start the countdown in /admin when ready: at go-live the teaser lifts by itself.
+function teaserOn() {
+  if (!['true', '1', 'on', 'yes'].includes(env('PRELAUNCH').toLowerCase())) return false;
+  const p = loadPre(cfg());
+  return !(p && Date.now() >= p.until);
+}
+
 // ---- Pre-launch: until the go-live time, every open receiver plays damaged recordings more often and counts down.
 const preFile = (c) => path.join(DATA_DIR, 'prelaunch-' + c.cluster + '.json');
 function loadPre(c) { try { const p = JSON.parse(fs.readFileSync(preFile(c), 'utf8')); return p && p.until ? p : null; } catch (e) { return null; } }
@@ -468,7 +477,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
-  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), recording: aged(f.recordings ? loadRec(c) : null), prelaunch: f.recordings ? preState(c) : null, relay: f.signals ? aged(loadRelays(c).list[0] || null) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
+  try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), recording: aged(f.recordings ? loadRec(c) : null), prelaunch: f.recordings ? preState(c) : null, teaser: teaserOn(), relay: f.signals ? aged(loadRelays(c).list[0] || null) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
@@ -650,7 +659,7 @@ function adminState(req, res) {
   send(res, 200, {
     cluster: c.cluster, maxBuy: c.maxBuy, program: chain.PROGRAMS[c.cluster], platformId: platformFor(c), ownPlatform: !!c.platformId,
     pump: c.pump, devnetProxy: c.cluster === 'devnet' && !!devnetRpc(), tokenCa: c.tokenCa || null, rows: sessions.concat(rows),
-    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(), airplay: loadAir(c), prelaunch: preState(c),
+    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(), airplay: loadAir(c), prelaunch: preState(c), teaser: teaserOn(),
   });
 }
 
@@ -658,7 +667,7 @@ function adminState(req, res) {
 const challenges = new Map();
 const challengeMessage = (wallet, nonce, expires) => 'NIGHTJAR launch\nSign to prove you own this wallet. This sends no transaction and costs nothing.\nWallet: ' + wallet + '\nNonce: ' + nonce + '\nExpires: ' + new Date(expires).toISOString();
 // Public launches (/launch): on unless PUBLIC_LAUNCH=off. No admin token, but sign-ins and uploads are rate limited per address.
-const publicOn = () => env('PUBLIC_LAUNCH').toLowerCase() !== 'off';
+const publicOn = () => env('PUBLIC_LAUNCH').toLowerCase() !== 'off' && !teaserOn();
 function guardPublic(req, res, what, max) {
   if (!publicOn()) { send(res, 503, { error: 'Launching is turned off on this site.' }); return false; }
   if (what && limited(what + ':' + clientIp(req), max)) { send(res, 429, { error: 'Too many tries from this address. Wait an hour.' }); return false; }
@@ -1041,6 +1050,7 @@ const ROUTES = {
 const server = http.createServer(async (req, res) => {
   try {
     const p = new URL(req.url, 'http://x').pathname, route = ROUTES[req.method + ' ' + p];
+    if ((p === '/launch' || p === '/launch/') && teaserOn()) { res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); return res.end(); } // the pad opens at go-live
     if (route) return await route(req, res);
     { const m = /^\/api\/rpc\/(mainnet|devnet)$/.exec(p); if (m && req.method === 'POST') return await rpcProxy(req, res, m[1]); }
     { const m = /^\/api\/antenna\/([1-9A-HJ-NP-Za-km-z]{32,44})\/(nonce|verify|signal)$/.exec(p); if (m && req.method === 'POST') return await (m[2] === 'nonce' ? antennaNonce : m[2] === 'verify' ? antennaVerify : antennaSignal)(req, res, m[1]); }
@@ -1068,7 +1078,7 @@ const server = http.createServer(async (req, res) => {
     // The damaged tape recordings (built by tools/make-tapes.py).
     m = /^\/voice\/([a-z0-9-]{2,40}\.mp3|index\.json)$/.exec(p);
     if (m) return serveFile(res, path.join(PUBLIC, 'voice', m[1]), m[1].endsWith('.json') ? 'application/json; charset=utf-8' : 'audio/mpeg', { 'Cache-Control': 'public, max-age=3600' });
-    m = /^\/tapes\/(tape\d{2}\.mp3|index\.json)$/.exec(p);
+    m = /^\/tapes\/((?:tape|reel)\d{2}\.mp3|index\.json)$/.exec(p);
     if (m) return serveFile(res, path.join(PUBLIC, 'tapes', m[1]), m[1].endsWith('.json') ? 'application/json; charset=utf-8' : 'audio/mpeg', { 'Cache-Control': 'public, max-age=3600' });
     m = /^\/images\/([a-f0-9]{16})\.png$/.exec(p);
     if (m) return serveFile(res, path.join(IMG_DIR, m[1] + '.png'), 'image/png', { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=86400' });

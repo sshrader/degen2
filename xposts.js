@@ -57,8 +57,8 @@ function buildPosts(ctx) {
   if (coin) add('ca-' + coin.mint, 'contract', 'Contract address', (sym ? sym + ' on 6.977 MHz.\n\n' : '') + 'CA: ' + coin.mint);
   add('station', 'station', 'What NIGHTJAR is',
     '6.977 MHz.\nEvery night at 03:00 UTC since 1977, a station called NIGHTJAR reads five-digit numbers to no one.\n\nTonight it reads again.' + (sym ? '\n\n' + sym : ''));
-  (ctx.tapes || []).forEach((t, i) => add('tape-' + (i + 1), 'recording', 'Damaged recording, tape ' + String(i + 1).padStart(2, '0'),
-    '[tape ' + String(i + 1).padStart(2, '0') + ', damaged]\n\n\u201C' + t.text + '\u201D\n\nRecovered from 6.977 MHz.', false));
+  (ctx.tapes || []).forEach((t, i) => { if (t.long) return; add('tape-' + (i + 1), 'recording', 'Damaged recording, tape ' + String(i + 1).padStart(2, '0'),
+    '[tape ' + String(i + 1).padStart(2, '0') + ', damaged]\n\n\u201C' + t.text + '\u201D\n\nRecovered from 6.977 MHz.', false); });
   return posts;
 }
 
