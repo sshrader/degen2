@@ -386,11 +386,14 @@ setInterval(() => { campTick().catch((e) => console.error('campaign:', e.message
 
 // ---- Teaser mode (PRELAUNCH=true): the station is on air but shows no coins and no launch pad, so people can find it
 // and follow it before launch. Start the countdown in /admin when ready: at go-live the teaser lifts by itself.
+const teaserSet = () => ['true', '1', 'on', 'yes'].includes(env('PRELAUNCH').toLowerCase());
 function teaserOn() {
-  if (!['true', '1', 'on', 'yes'].includes(env('PRELAUNCH').toLowerCase())) return false;
+  if (!teaserSet()) return false;
   const p = loadPre(cfg());
   return !(p && Date.now() >= p.until);
 }
+// For /admin: why the teaser is or isn't showing.
+function teaserStatus() { if (!teaserSet()) return { state: 'off' }; const p = loadPre(cfg()); return p && Date.now() >= p.until ? { state: 'lifted', at: p.until } : { state: 'on' }; }
 
 // ---- Pre-launch: until the go-live time, every open receiver plays damaged recordings more often and counts down.
 const preFile = (c) => path.join(DATA_DIR, 'prelaunch-' + c.cluster + '.json');
@@ -659,7 +662,7 @@ function adminState(req, res) {
   send(res, 200, {
     cluster: c.cluster, maxBuy: c.maxBuy, program: chain.PROGRAMS[c.cluster], platformId: platformFor(c), ownPlatform: !!c.platformId,
     pump: c.pump, devnetProxy: c.cluster === 'devnet' && !!devnetRpc(), tokenCa: c.tokenCa || null, rows: sessions.concat(rows),
-    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(), airplay: loadAir(c), prelaunch: preState(c), teaser: teaserOn(),
+    morse: loadMorse(c), interrupt: loadInterrupt(c), features: features(), airplay: loadAir(c), prelaunch: preState(c), teaser: teaserOn(), teaserStatus: teaserStatus(),
   });
 }
 
