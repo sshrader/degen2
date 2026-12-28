@@ -531,10 +531,20 @@ function findAntenna(key) {
   const r = roster(); if (!r.founder) return null;
   const k = String(key || '');
   if (k === 'founder' || k === r.founder.mint) return { rec: r.founder, founder: true, id: 'founder', n: 0 };
-  const m = /^A-?(\d{1,4})$/i.exec(k);
-  const i = m ? Number(m[1]) - 1 : r.antennas.findIndex((a) => a.mint === k);
+  // By A-number (old links), mint, or ticker (the oldest coin with that ticker, if two share one).
+  let i = r.antennas.findIndex((a) => a.mint === k);
+  const m = /^A-(\d{1,4})$/i.exec(k);
+  if (i < 0 && m) i = Number(m[1]) - 1;
+  if (i < 0) { if (r.founder.symbol && r.founder.symbol.toUpperCase() === k.toUpperCase().replace(/^\$/, '')) return { rec: r.founder, founder: true, id: 'founder', n: 0 }; i = r.antennas.findIndex((a) => a.symbol && a.symbol.toUpperCase() === k.toUpperCase().replace(/^\$/, '')); }
   if (i < 0 || !r.antennas[i]) return null;
   return { rec: r.antennas[i], founder: false, id: 'A-' + String(i + 1).padStart(2, '0'), n: i + 1 };
+}
+// A short link for a coin's page: its ticker when no other coin on the array shares it, else its mint.
+function slugOf(a) {
+  if (a.founder) return 'founder';
+  const r = roster(), s = (a.rec.symbol || '').toUpperCase();
+  const clash = !/^[A-Z0-9]{1,12}$/.test(s) || /^A-?\d/.test(s) || [r.founder].concat(r.antennas).filter((x) => x && (x.symbol || '').toUpperCase() === s).length > 1;
+  return clash ? a.rec.mint : s;
 }
 function freqOf(w) { let h = 2166136261; for (const ch of String(w)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } h >>>= 0; let f = 6.917 + (h % 997) / 997 * 0.12; if (Math.abs(f - 6.977) < 0.004) f += f < 6.977 ? -0.006 : 0.006; return f; }
 async function antennaApi(req, res, key) {
@@ -545,7 +555,7 @@ async function antennaApi(req, res, key) {
   const rl = loadRelays(c), cool = c && rl.last[a.rec.mint] ? Math.max(0, rl.last[a.rec.mint] + SIGNAL_COOL - Date.now()) : 0;
   send(res, 200, {
     cluster: c.cluster, id: a.id, n: a.n, founder: a.founder, mint: a.rec.mint, symbol: a.rec.symbol || '', name: a.rec.name || '', img: a.rec.img || '', at: a.rec.at || null,
-    venue: a.rec.venue || null, freq: +freqOf(a.rec.mint).toFixed(3),
+    venue: a.rec.venue || null, freq: +freqOf(a.rec.mint).toFixed(3), slug: slugOf(a),
     holders: live ? live.holders : null, mcapSol: live ? live.mcapSol : null, mcapUsd: live ? live.mcapUsd : null, progress: live ? live.progress : null, complete: live ? live.complete : null,
     gain: live && live.gain != null ? live.gain : null, trades: live && live.trades ? live.trades : (a.founder && snap && snap.trades ? snap.trades.slice(0, 6).map((t) => ({ side: t.side, sol: t.sol, at: t.at })) : []),
     array: st ? { count: st.count, gainDb: st.gainDb, founder: st.founder ? { symbol: st.founder.symbol, mint: st.founder.mint } : null } : null,
@@ -555,7 +565,7 @@ async function antennaApi(req, res, key) {
 function antennaPage(req, res, key) {
   const a = findAntenna(key);
   const base = baseUrl(req), sym = a && a.rec.symbol ? '$' + a.rec.symbol : '';
-  const title = a ? (a.founder ? 'The NIGHTJAR founder' + (sym ? ' ' + sym : '') : 'Antenna ' + a.id + ' raised' + (sym ? ': ' + sym : '')) : 'NIGHTJAR antenna';
+  const title = a ? (a.founder ? 'The NIGHTJAR founder' + (sym ? ' ' + sym : '') : (sym || 'A new coin') + ' raised an antenna') : 'NIGHTJAR antenna';
   const desc = a ? (a.founder ? 'The founder tower of the NIGHTJAR array, on 6.977 MHz.' : 'Relaying to NIGHTJAR on 6.977 MHz. Every coin launched on the pad raises an antenna.') : 'NIGHTJAR, 6.977 MHz.';
   const img = a ? base + '/og/antenna/' + a.rec.mint + '.png' : base + '/og.png';
   let html; try { html = fs.readFileSync(path.join(PUBLIC, 'antenna.html'), 'utf8'); } catch (e) { return send(res, 404, 'Not found'); }
@@ -611,7 +621,7 @@ async function antennaSignal(req, res, mint) {
   const t = sigLib.clean(body.text); if (t.error) return send(res, 400, { error: t.error });
   const r = { id: Math.max(d.list[0] ? d.list[0].id + 1 : 0, Date.now()), mint, antenna: a.id, symbol: a.rec.symbol || '', text: t.text, at: Date.now() };
   d.list.unshift(r); d.list = d.list.slice(0, 60); d.last[mint] = r.at; saveRelays(c, d);
-  console.log('Signal from ' + a.id + ' (' + mint + '): ' + r.text);
+  console.log('Signal from ' + (a.rec.symbol ? '$' + a.rec.symbol : a.id) + ' (' + mint + '): ' + r.text);
   signal('relay');
   send(res, 200, { ok: true, relay: r, cooldownMs: SIGNAL_COOL });
 }
@@ -1043,8 +1053,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/og.png') return siteImage(req, res);
     { const sm = /^\/og\/([a-z]+)\/(\d{1,7})\/([A-Za-z0-9_-]{1,12})\.png$/.exec(p); if (sm) return shareImage(req, res, sm); }
     { const sm = /^\/s\/([a-z]+)\/(\d{1,7})\/([A-Za-z0-9_-]{1,12})$/.exec(p); if (sm) return sharePage(req, res, sm); }
-    { const am = /^\/antenna\/(founder|A-?\d{1,4}|[1-9A-HJ-NP-Za-km-z]{32,44})\/?$/i.exec(p); if (am) return antennaPage(req, res, am[1]); }
-    { const am = /^\/api\/antenna\/(founder|A-?\d{1,4}|[1-9A-HJ-NP-Za-km-z]{32,44})$/i.exec(p); if (am) return await antennaApi(req, res, am[1]); }
+    { const am = /^\/antenna\/(founder|A-\d{1,4}|[1-9A-HJ-NP-Za-km-z]{32,44}|\$?[A-Za-z0-9]{1,12})\/?$/i.exec(p); if (am) return antennaPage(req, res, decodeURIComponent(am[1])); }
+    { const am = /^\/api\/antenna\/(founder|A-\d{1,4}|[1-9A-HJ-NP-Za-km-z]{32,44}|\$?[A-Za-z0-9]{1,12})$/i.exec(p); if (am) return await antennaApi(req, res, decodeURIComponent(am[1])); }
     { const am = /^\/og\/antenna\/([1-9A-HJ-NP-Za-km-z]{32,44})\.png$/.exec(p); if (am) return antennaImage(req, res, am[1]); }
     if (p === '/api/health') return send(res, 200, { ok: true });
     if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n'); }

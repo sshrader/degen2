@@ -51,8 +51,8 @@ function buildPosts(ctx) {
   if (arr && arr.founder) {
     if (arr.count) add('array-' + arr.count, 'array', 'The antenna array',
       'The NIGHTJAR array: ' + arr.count + (arr.count === 1 ? ' antenna' : ' antennas') + ' relaying to the founder.\nArray gain +' + (+arr.gainDb).toFixed(1) + ' dB.\n\nEvery coin launched on the pad raises a mast.');
-    arr.antennas.slice().reverse().forEach((a) => add('antenna-' + a.mint, 'antenna', 'Antenna ' + a.id + ' raised',
-      'Antenna ' + a.id + ' raised' + (a.symbol ? ': $' + a.symbol : '') + '.\nIt now relays to the founder on 6.977 MHz.\n\nThe array is at +' + (+arr.gainDb).toFixed(1) + ' dB.'));
+    arr.antennas.slice().reverse().forEach((a) => add('antenna-' + a.mint, 'antenna', (a.symbol ? '$' + a.symbol : 'A new coin') + ' raised an antenna',
+      (a.symbol ? '$' + a.symbol : 'A new coin') + ' raised an antenna.\nIt now relays to the founder on 6.977 MHz.\n\nThe array is at +' + (+arr.gainDb).toFixed(1) + ' dB.'));
   }
   if (coin) add('ca-' + coin.mint, 'contract', 'Contract address', (sym ? sym + ' on 6.977 MHz.\n\n' : '') + 'CA: ' + coin.mint);
   add('station', 'station', 'What NIGHTJAR is',

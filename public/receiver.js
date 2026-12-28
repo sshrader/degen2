@@ -181,7 +181,7 @@
       g.scale.y = p.s * Math.max(0.02, m.grow);
       return m;
     }
-    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; if (a.unlit) return powered ? 'founder: carrier back' : lite ? 'unlit' : 'founder: unlit'; return a.founder ? (lite ? sym : 'founder ' + sym) : lit && sym ? a.id + ' ' + sym : a.id; }
+    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; if (a.unlit) return powered ? 'founder: carrier back' : lite ? 'unlit' : 'founder: unlit'; return a.founder ? (lite ? sym : 'founder ' + sym) : sym || a.id; }
     function growF(m) { return Math.max(0.02, m.grow < 1 ? 1 - Math.pow(1 - m.grow, 3) : 1); }
     function topOf(m) { return new T.Vector3(m.x * MS, m.h * 1.16 * m.s * MS * growF(m), m.z); }
     function syncArray(d) {
@@ -216,7 +216,7 @@
     function dropMast(m) { scene.remove(m.g); m.g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); m.tag.remove(); }
     function raised(m) {
       m.flash = 1;
-      if (window.NJ_TERM) window.NJ_TERM.out('antenna ' + m.a.id + ' raised' + (m.a.symbol ? ': $' + m.a.symbol : '') + '. array gain now +' + (S.gain || 0).toFixed(1) + ' dB.', 'big');
+      if (window.NJ_TERM) window.NJ_TERM.out((m.a.symbol ? '$' + m.a.symbol : 'a new coin') + ' raised an antenna. array gain now +' + (S.gain || 0).toFixed(1) + ' dB.', 'big');
       document.dispatchEvent(new CustomEvent('nj:antenna', { detail: m.a }));
     }
     // A trade on an antenna: its beacon flashes, a pulse runs along an arc to the founder, and the band answers.
@@ -227,7 +227,7 @@
       var sym = m.a.symbol ? '$' + m.a.symbol : m.a.id, v = t && t.sol ? +t.sol : 0.2;
       addBurst(t && t.side === 'sell' ? 'sell' : 'buy', { sol: v, wallet: m.a.mint, quiet: true });
       var last = S.bursts[S.bursts.length - 1];
-      if (last && t && t.side !== 'sell') label(last, m.a.id + ' ' + sym + ' +' + amt(v) + ' SOL', false);
+      if (last && t && t.side !== 'sell') label(last, sym + ' +' + amt(v) + ' SOL', false);
       wake();
     }
     // A pulse along an arc from one mast to another. done() runs when it lands.
@@ -301,7 +301,7 @@
         var tp = topOf(m), q = project(tp.x, tp.y + 0.5 * MS, tp.z);
         m.tag.style.transform = 'translate(' + Math.round(q.x) + 'px,' + Math.round(q.y) + 'px) translate(-50%,-100%)';
         m.tag.style.opacity = m.grow < 1 ? m.grow.toFixed(2) : '';
-        var lit = m.flash > 0.3, saying = m.say && t < m.sayT, txt = saying ? (m.a.founder ? 'founder' : m.a.id) + ' ' + m.say : tagText(m, lit);
+        var lit = m.flash > 0.3, saying = m.say && t < m.sayT, txt = saying ? (m.a.symbol ? '$' + m.a.symbol : m.a.founder ? 'founder' : m.a.id) + ' ' + m.say : tagText(m, lit);
         if (m.tag.textContent !== txt) m.tag.textContent = txt;
         m.tag.classList.toggle('lit', lit);
         m.tag.hidden = MS < 1 && !m.a.founder && !lit && !saying;
@@ -514,8 +514,8 @@
       if (r.id <= last) return;
       try { localStorage.setItem('nj:relay', String(r.id)); } catch (e) { /* fine */ }
       var m = masts.filter(function (x) { return x.key === r.mint; })[0], f = masts.filter(function (x) { return x.a.founder; })[0];
-      var label = r.antenna === 'founder' ? 'founder' : r.antenna, sym = r.symbol ? ' $' + r.symbol : '';
-      if (m) { sayOn(m, '\u201C' + r.text + '\u201D', 7); if (f && f !== m) arc(m, f, '#7fe7ff', 0.95, 1.4, function () { sayOn(f, 'relay ' + label, 3); }); }
+      var label = r.symbol ? '$' + r.symbol : r.antenna === 'founder' ? 'the founder' : r.antenna, sym = '';
+      if (m) { sayOn(m, '\u201C' + r.text + '\u201D', 7); if (f && f !== m) arc(m, f, '#7fe7ff', 0.95, 1.4, function () { sayOn(f, 'relay from ' + label, 3); }); }
       if (window.NJ_TERM) window.NJ_TERM.out('~ ' + label + sym + ' relays to the founder: \u201C' + r.text + '\u201D', 'big');
       try { document.dispatchEvent(new CustomEvent('nj:relay', { detail: r })); } catch (e) { /* fine */ }
       wake();

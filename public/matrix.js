@@ -563,7 +563,7 @@
       if (!a) { out('the antenna array is switched off.', 'w'); return; }
       if (!a.founder) { out('no founder yet. the first coin launched on the pad becomes the founder.', 'w'); return; }
       out('founder  ' + (a.founder.symbol ? '$' + a.founder.symbol + '  ' : '') + a.founder.mint, 'h');
-      a.antennas.slice(0, 12).forEach(function (x) { out('  ' + pad(x.id, 6) + pad(x.symbol ? '$' + x.symbol : '', 12) + '+' + (+x.gain).toFixed(1) + (x.holders != null ? '   ' + fmt(x.holders) + ' holders' : ''), 'd'); });
+      a.antennas.slice(0, 12).forEach(function (x) { out('  ' + pad(x.symbol ? '$' + x.symbol : x.id, 14) + '+' + (+x.gain).toFixed(1) + (x.holders != null ? '   ' + fmt(x.holders) + ' holders' : ''), 'd'); });
       if (a.antennas.length > 12) out('  and ' + (a.antennas.length - 12) + ' more.', 'd');
       out('array gain +' + (a.gainDb || 0).toFixed(1) + ' dB from ' + a.count + (a.count === 1 ? ' antenna.' : ' antennas.') + (a.count ? '' : ' launch a coin to raise A-01.'), 'ok');
       if (window.MF_APPS) window.MF_APPS.open('antennas');

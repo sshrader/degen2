@@ -139,7 +139,7 @@ function mastSegs(cx, base, top, bw, tw, n) {
 function antennaCard({ host, id, symbol, founderSymbol, founder, freq }) {
   const l = chrome(host, founderSymbol);
   const big = symbol ? '$' + symbol : id;
-  l.push({ text: founder ? 'THE FOUNDER' : 'ANTENNA ' + id, size: 80, color: 'ph', x: 72, y: 150 });
+  l.push({ text: founder ? 'THE FOUNDER' : 'ANTENNA ON THE ARRAY', size: 80, color: 'ph', x: 72, y: 150 });
   l.push({ text: big, size: fit(big, [224, 112, 80], 760), color: 'hot', x: 72, y: 250 });
   l.push({ text: founder ? 'the source of the array, ' + freq + ' MHz' : 'relaying to NIGHTJAR from ' + freq + ' MHz', size: 40, color: 'dim', x: 72, y: 470 });
   const top = founder ? 170 : 210, bt = top - (500 - top) * 0.12 - 4;

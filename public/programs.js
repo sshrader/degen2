@@ -582,21 +582,21 @@
         var tb = el('tbody');
         function row(id, x, isF) {
           var r = el('tr', isF ? 'f' : '');
-          r.appendChild(el('td', 'id', id));
+          r.appendChild(el('td', 'id', isF ? 'founder' : '#' + x.n));
           var c = el('td', 'coin'); c.appendChild(el('b', null, x.symbol ? '$' + x.symbol : '(no ticker)')); if (x.name) c.appendChild(el('span', null, ' ' + x.name)); r.appendChild(c);
           r.appendChild(el('td', null, isF && !x.at ? 'founder' : when(x.at)));
           r.appendChild(el('td', null, x.holders == null ? '–' : fmt(x.holders)));
           r.appendChild(el('td', null, solAmt(x.mcapSol)));
           r.appendChild(el('td', null, isF ? '' : x.complete ? 'graduated' : x.progress == null ? '–' : (+x.progress).toFixed(0) + '%'));
           r.appendChild(el('td', null, isF ? 'source' : '+' + (+x.gain || 1).toFixed(1)));
-          var lk = el('td', 'lk'), href = '/antenna/' + (isF ? 'founder' : id);
+          var lk = el('td', 'lk'), href = '/antenna/' + (isF ? 'founder' : x.mint);
           var aEl = el('a', null, 'page'); aEl.href = href; lk.appendChild(aEl); r.appendChild(lk);
           tb.appendChild(r);
         }
         row('founder', a.founder, true);
         a.antennas.forEach(function (x) { row(x.id, x, false); });
         tbl.appendChild(tb); box.appendChild(tbl);
-        if (!a.count) box.appendChild(el('p', 'd', 'No antennas yet. The next coin launched on the pad raises A-01.'));
+        if (!a.count) box.appendChild(el('p', 'd', 'No antennas yet. The next coin launched on the pad raises the first one.'));
         var go = el('a', 'launchbtn', 'launch a coin, raise an antenna'); go.href = '/launch'; var p = el('p'); p.appendChild(go); box.appendChild(p);
       }
       var off = window.MF_LIVE ? window.MF_LIVE.on(draw) : null;
@@ -612,8 +612,8 @@
     run: function (body) {
       var box = el('div', 'coins'); body.appendChild(box);
       function card(x, isF) {
-        var a = el('a', 'coincard' + (isF ? ' f' : '')); a.href = '/antenna/' + (isF ? 'founder' : x.id);
-        a.appendChild(el('span', 'cid', isF ? 'founder' : x.id));
+        var a = el('a', 'coincard' + (isF ? ' f' : '')); a.href = '/antenna/' + (isF ? 'founder' : x.mint);
+        a.appendChild(el('span', 'cid', isF ? 'founder' : 'antenna'));
         a.appendChild(el('b', null, x.symbol ? '$' + x.symbol : '(no ticker)'));
         if (x.name) a.appendChild(el('span', 'cname', x.name));
         a.appendChild(el('span', 'cstat', (x.holders == null ? '' : fmt(x.holders) + ' holders  ') + (x.mcapSol == null ? '' : solAmt(x.mcapSol))));
@@ -636,7 +636,7 @@
     }
   };
   // The antennas table links each row to its page too.
-  document.addEventListener('nj:antenna', function (e) { var a = e.detail || {}; toast('Antenna ' + a.id + ' raised' + (a.symbol ? ': $' + a.symbol : '')); });
+  document.addEventListener('nj:antenna', function (e) { var a = e.detail || {}; toast((a.symbol ? '$' + a.symbol : 'A new coin') + ' raised an antenna'); });
 
   window.MF_APPS = {
     open: open, close: close, isOpen: function () { return !!current; }, current: function () { return current; }, badge: badge,

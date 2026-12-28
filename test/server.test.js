@@ -350,6 +350,8 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     const og = await fetch(base + '/og/antenna/' + antMint + '.png');
     check('the preview card renders', og.status === 200 && og.headers.get('content-type') === 'image/png');
     check('a coin that is not on the array has no page', (await fetch(base + '/antenna/A-99')).status === 404);
+    const byTicker = await (await fetch(base + '/api/antenna/MAST')).json();
+    check('a coin\u2019s page also opens by its ticker, and its short link is the ticker', byTicker.mint === antMint && byTicker.slug === 'MAST' && (await fetch(base + '/antenna/mast')).status === 200);
     // Sign in as the creator: nonce, sign, verify.
     const n1 = await post('/api/antenna/' + antMint + '/nonce', {}, { admin: false });
     const sigB = crypto.sign(null, Buffer.from(n1.json.message, 'utf8'), kp.privateKey).toString('base64');

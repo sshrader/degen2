@@ -19,7 +19,7 @@
   function draw() {
     var a = A, sym = a.symbol ? '$' + a.symbol : '(no ticker)';
     root.classList.toggle('founder', a.founder);
-    $('aid').textContent = a.founder ? 'THE FOUNDER' : 'ANTENNA ' + a.id;
+    $('aid').textContent = a.founder ? 'THE FOUNDER' : 'ANTENNA';
     $('asym').textContent = sym;
     $('aname').textContent = a.name || '';
     $('afreq').textContent = a.founder ? '6.977 MHz' : a.freq.toFixed(3) + ' MHz';
@@ -32,11 +32,11 @@
     $('aca').hidden = false; $('amint').textContent = a.mint;
     var b = $('abtns'); b.textContent = '';
     links(a).forEach(function (l, i) { var x = el('a', i ? 'ghost' : '', l[0]); x.href = l[1]; x.target = '_blank'; x.rel = 'noopener'; b.appendChild(x); });
-    var share = el('a', 'ghost', 'Post on X'); share.href = 'https://x.com/intent/tweet?text=' + encodeURIComponent((a.founder ? 'The founder tower of the NIGHTJAR array: ' : 'Antenna ' + a.id + ' is up: ') + sym + '\n') + '&url=' + encodeURIComponent(location.origin + '/antenna/' + (a.founder ? 'founder' : a.id)); share.target = '_blank'; share.rel = 'noopener'; b.appendChild(share);
+    var share = el('a', 'ghost', 'Post on X'); share.href = 'https://x.com/intent/tweet?text=' + encodeURIComponent(a.founder ? 'The founder tower of the NIGHTJAR array: ' + sym + '\n' : sym + ' raised an antenna on the NIGHTJAR array.\n') + '&url=' + encodeURIComponent(location.origin + '/antenna/' + (a.founder ? 'founder' : a.slug || a.mint)); share.target = '_blank'; share.rel = 'noopener'; b.appendChild(share);
     var mk = el('a', 'ghost', 'Launch a coin, raise an antenna'); mk.href = '/launch'; b.appendChild(mk);
     $('astory').textContent = a.founder ? 'The founder is the station itself. Every coin launched on the pad after it raises an antenna that relays to this tower and boosts its signal.'
-      : sym + ' raised antenna ' + a.id + ' on the NIGHTJAR array. Its trades flash this mast and relay to the founder' + (a.array && a.array.founder && a.array.founder.symbol ? ' ($' + a.array.founder.symbol + ')' : '') + ' on 6.977 MHz, and it adds to the array\u2019s gain.';
-    document.title = (a.founder ? 'The NIGHTJAR founder ' : 'Antenna ' + a.id + ': ') + sym;
+      : sym + ' raised an antenna on the NIGHTJAR array. Its trades flash this mast and relay to the founder' + (a.array && a.array.founder && a.array.founder.symbol ? ' ($' + a.array.founder.symbol + ')' : '') + ' on 6.977 MHz, and it adds to the array\u2019s gain.';
+    document.title = a.founder ? 'The NIGHTJAR founder ' + sym : sym + ' on the NIGHTJAR array';
     // what this antenna has relayed: trades and its creator's signals, newest first
     var log = $('alog'); log.textContent = '';
     var items = (a.relays || []).map(function (r) { return { at: r.at, sig: r.text }; }).concat((a.trades || []).map(function (t) { return { at: t.at, t: t }; }))
@@ -103,7 +103,7 @@
       if (r.status === 401) { token = null; try { sessionStorage.removeItem('nj:sig:' + A.mint); } catch (e2) { /* fine */ } $('cform').hidden = true; $('crow').hidden = false; say('cmsg', r.j.error, 'err'); return; }
       if (r.j.cooldownMs) coolUntil = Date.now() + r.j.cooldownMs;
       if (!r.ok) { say('csent', r.j.error || 'Not sent.', 'err'); return; }
-      $('ctext').value = ''; say('csent', 'Sent. Every open receiver hears it from ' + (A.founder ? 'the founder' : A.id) + ' now.', 'ok');
+      $('ctext').value = ''; say('csent', 'Sent. Every open receiver hears it from ' + (A.symbol ? '$' + A.symbol : 'your antenna') + ' now.', 'ok');
       load();
     });
   });

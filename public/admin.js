@@ -150,7 +150,7 @@
       r.json.list.forEach(function (x) {
         var li = el('li', 'sig'), muted = !!r.json.muted[x.mint];
         li.appendChild(el('span', 'when', new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
-        li.appendChild(el('span', null, x.antenna + (x.symbol ? ' $' + x.symbol : '') + ': \u201C' + x.text + '\u201D'));
+        li.appendChild(el('span', null, (x.symbol ? '$' + x.symbol : x.antenna) + ': \u201C' + x.text + '\u201D'));
         var rm = el('button', 'ghost sm', 'Remove'); rm.type = 'button'; rm.onclick = function () { relays({ remove: x.id }); };
         var mu = el('button', 'ghost sm', muted ? 'Unmute antenna' : 'Mute antenna'); mu.type = 'button'; mu.onclick = function () { relays({ mute: x.mint, on: !muted }); };
         li.appendChild(rm); li.appendChild(mu); ul.appendChild(li);
