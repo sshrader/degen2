@@ -584,7 +584,7 @@ function antennaImage(req, res, mint) {
 }
 
 // ---- Creator signals (see signals.js) ----
-const SIGNAL_COOL = Number(process.env.SIGNAL_COOLDOWN_MS) || 3 * 60000;
+const SIGNAL_COOL = Number(process.env.SIGNAL_COOLDOWN_MS) || 30000;
 const sigSecret = (() => { const f = path.join(DATA_DIR, 'signals-secret'); try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { const s = crypto.randomBytes(32).toString('hex'); try { fs.writeFileSync(f, s, { mode: 0o600 }); } catch (e2) { /* memory only */ } return s; } })();
 const sig = sigLib.makeSignals({ secret: sigSecret, cooldownMs: SIGNAL_COOL });
 const relaysFile = (c) => path.join(DATA_DIR, 'relays-' + c.cluster + '.json');

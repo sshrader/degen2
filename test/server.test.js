@@ -368,7 +368,7 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     const s1 = await post('/api/antenna/' + antMint + '/signal', { token: ok.json.token, text: 'hold the frequency' }, { admin: false });
     const rl = (await (await fetch(base + '/api/live')).json()).relay;
     check('a creator signal reaches every receiver', s1.status === 200 && rl && rl.text === 'HOLD THE FREQUENCY' && rl.mint === antMint && rl.antenna === ant.id);
-    check('one signal every few minutes', (await post('/api/antenna/' + antMint + '/signal', { token: ok.json.token, text: 'again' }, { admin: false })).status === 429);
+    check('one signal every 30 seconds', (await post('/api/antenna/' + antMint + '/signal', { token: ok.json.token, text: 'again' }, { admin: false })).status === 429);
     check('a signal needs the signed-in session', (await post('/api/antenna/' + antMint + '/signal', { token: 'x.y.z.w', text: 'hi there' }, { admin: false })).status === 401);
     const ar = await post('/api/admin/relays', { remove: rl.id });
     check('the admin can take a signal down', ar.status === 200 && !ar.json.list.some((x) => x.id === rl.id));
