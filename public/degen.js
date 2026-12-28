@@ -45,7 +45,7 @@
   function poll() {
     clearTimeout(L.timer);
     if (document.hidden) { L.timer = setTimeout(poll, 15000); return; }
-    fetch('/api/live?r=' + (window.NJ_TAB || (window.NJ_TAB = Math.random().toString(16).slice(2, 14).padEnd(12, '0')))).then(function (r) { return r.json(); }).then(function (j) {
+    fetch('/api/live?r=' + (window.NJ_TAB || (window.NJ_TAB = Math.random().toString(16).slice(2, 14).padEnd(12, '0'))) + (window.NJ_VID ? '&v=' + window.NJ_VID : '')).then(function (r) { return r.json(); }).then(function (j) {
       L.data = j;
       L.subs.slice().forEach(function (f) { try { f(j); } catch (e) { console.error(e); } });
     }).catch(function () {}).then(function () { L.timer = setTimeout(poll, L.fast > 0 ? 5000 : 12000); });

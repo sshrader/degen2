@@ -64,6 +64,7 @@
     if ($('afterhint')) $('afterhint').textContent = main ? 'Opens a new tab when the coin is live' : 'Mainnet only: GMGN and Padre do not list devnet coins';
     if (PUB) { drawVenue(); recent(); return; }
     mNow(st.morse);
+    visitorsLoad();
     if ($('rlist')) relays();
     teaserNow(st.teaserStatus);
     preNow(st.prelaunch); if (st.prelaunch && $('pevery')) $('pevery').value = String(st.prelaunch.every);
@@ -159,6 +160,25 @@
     });
   }
   on('rrefresh', 'click', function () { relays(); });
+
+  /* ---------- visitors ---------- */
+  function visitorsLoad() {
+    if (!$('vispanel')) return;
+    post('/api/admin/visitors', {}).then(function (r) {
+      if (!r.ok) return;
+      var v = r.json, n = function (x) { return Number(x || 0).toLocaleString(); };
+      $('v-now').textContent = n(v.now); $('v-today').textContent = n(v.today); $('v-yest').textContent = n(v.yesterday);
+      $('v-7').textContent = n(v.last7); $('v-30').textContent = n(v.last30); $('v-all').textContent = n(v.all); $('v-views').textContent = n(v.viewsToday);
+      var ch = $('v-chart'), max = Math.max(1, Math.max.apply(null, v.chart.map(function (c) { return c.unique; }))); ch.textContent = '';
+      v.chart.forEach(function (c) {
+        var col = el('div', 'vcol'); col.title = c.day + ': ' + c.unique + ' unique, ' + c.views + ' views';
+        var bar = el('div', 'vbar'); bar.style.height = Math.max(2, Math.round(c.unique / max * 100)) + '%';
+        col.appendChild(el('span', 'vnum', c.unique ? String(c.unique) : '')); col.appendChild(bar); col.appendChild(el('span', 'vday', c.day.slice(5)));
+        ch.appendChild(col);
+      });
+    });
+  }
+  setInterval(function () { if (!document.hidden && token) visitorsLoad(); }, 30000);
 
   /* ---------- teaser ---------- */
   function teaserNow(ts) {

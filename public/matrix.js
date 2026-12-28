@@ -186,7 +186,8 @@
   }
 
   /* ---------- data ---------- */
-  var firstData = fetch('/api/live?r=' + (window.NJ_TAB || (window.NJ_TAB = Math.random().toString(16).slice(2, 14).padEnd(12, '0')))).then(function (r) { return r.json(); }).catch(function () { return null; });
+  window.NJ_VID = window.NJ_VID || (function () { try { var v = localStorage.getItem('nj:vid'); if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); localStorage.setItem('nj:vid', v); } return v; } catch (e) { return ''; } })();
+  var firstData = fetch('/api/live?r=' + (window.NJ_TAB || (window.NJ_TAB = Math.random().toString(16).slice(2, 14).padEnd(12, '0'))) + '&v=' + window.NJ_VID + '&view=1').then(function (r) { return r.json(); }).catch(function () { return null; });
   function operatorNumber() {
     var n = store.get('op', 0);
     if (n) return Promise.resolve(n);

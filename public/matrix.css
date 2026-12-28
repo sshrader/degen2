@@ -623,3 +623,11 @@ body.antp .crt { height: auto; min-height: 100dvh; display: block; }
 .coins a.launchbtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--ph); color: var(--ph-hot); text-decoration: none; font: 18px/1 var(--disp); }
 /* teaser (PRELAUNCH=true): the station is on air, but no coins or launch pad yet */
 body.teaser .dock [data-app="coins"], body.teaser .dock [data-app="antennas"], body.teaser .dock .launchbtn, body.teaser .dock .pay { display: none !important; }
+.visgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 20px; margin: 8px 0 16px; }
+.visgrid span { display: block; color: var(--ph-dim); font-size: 13px; }
+.visgrid b { font: 400 34px/1.1 var(--disp); color: var(--ph-hot); }
+.vischart { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding: 18px 0 0; border-bottom: 1px solid var(--ph-faint); margin-bottom: 26px; }
+.vcol { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; min-width: 0; }
+.vbar { width: 100%; max-width: 34px; background: var(--ph); opacity: .85; }
+.vnum { font-size: 11px; color: var(--ph); margin-bottom: 2px; }
+.vday { position: absolute; bottom: -20px; font-size: 10px; color: var(--ph-dim); white-space: nowrap; }

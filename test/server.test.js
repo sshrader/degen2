@@ -423,6 +423,16 @@ function check(label, ok, extra) { console.log((ok ? 'PASS ' : 'FAIL ') + label 
     check('ending it opens the site', (await (await fetch(base + '/api/live')).json()).teaser === false);
   }
 
+  // Unique visitors: one per browser id, page views counted, ids never stored in the clear.
+  {
+    const v0 = (await post('/api/admin/visitors', {})).json;
+    check('visitor counts need the admin token', (await post('/api/admin/visitors', {}, { admin: false })).status === 401);
+    await fetch(base + '/api/live?v=aaaaaaaaaaaaaaaaaaaa1111&view=1'); await fetch(base + '/api/live?v=aaaaaaaaaaaaaaaaaaaa1111'); await fetch(base + '/api/live?v=aaaaaaaaaaaaaaaaaaaa1111&view=1');
+    await fetch(base + '/api/live?v=bbbbbbbbbbbbbbbbbbbb2222&view=1'); await fetch(base + '/api/live?v=bad id');
+    const v1 = (await post('/api/admin/visitors', {})).json;
+    check('two browsers count as two unique visitors, three page views', v1.today - v0.today === 2 && v1.viewsToday - v0.viewsToday === 3 && v1.all - v0.all === 2 && v1.chart.length === 14, JSON.stringify(v1));
+  }
+
   // Background transmissions: admin switch, every receiver reads it, BACKGROUND=off overrides.
   check('background transmissions need the admin token', (await post('/api/admin/airplay', { on: true, every: 5 }, { admin: false })).status === 401);
   check('background transmissions refuse odd intervals', (await post('/api/admin/airplay', { on: true, every: 3 })).status === 400);

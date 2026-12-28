@@ -11,6 +11,7 @@ const antennasLib = require('./antennas');
 const xposts = require('./xposts');
 const campaign = require('./campaign');
 const sigLib = require('./signals');
+const visitorsLib = require('./visitors');
 const card = require('./card');
 const lore = require('./lore');
 
@@ -498,6 +499,7 @@ function listening(req) {
 async function liveApi(req, res) {
   if (limited('live:' + clientIp(req), 1500)) return send(res, 429, { error: 'Too many requests.' });
   const nowListening = listening(req);
+  { const q = new URL(req.url, 'http://x').searchParams; visitors.seen(q.get('v'), q.get('view') === '1'); }
   try { const c = cfg(), f = features(), snap = (await liveSnap()).snap; if (f.antennas) array.view(); send(res, 200, Object.assign({}, snap, { array: f.antennas ? array.state(snap) : null, morse: aged(f.morse ? loadMorse(c) : null), interrupt: aged(f.interrupts ? loadInterrupt(c) : null), features: f, listening: f.listeners ? nowListening : null, bcastNow: aged(f.broadcast ? loadBcast(c) : null), recording: aged(f.recordings ? loadRec(c) : null), prelaunch: f.recordings ? preState(c) : null, teaser: teaserOn(), relay: f.signals ? aged(loadRelays(c).list[0] || null) : null, airplay: f.background ? loadAir(c) : { on: false, every: 5 } })); } catch (e) { console.error(e); send(res, 200, { ok: false, coin: null, breach: lore.breachOf(null, 0) }); }
 }
 async function logsApi(req, res) {
@@ -617,6 +619,13 @@ function antennaImage(req, res, mint) {
 const SIGNAL_COOL = Number(process.env.SIGNAL_COOLDOWN_MS) || 30000;
 const sigSecret = (() => { const f = path.join(DATA_DIR, 'signals-secret'); try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { const s = crypto.randomBytes(32).toString('hex'); try { fs.writeFileSync(f, s, { mode: 0o600 }); } catch (e2) { /* memory only */ } return s; } })();
 const sig = sigLib.makeSignals({ secret: sigSecret, cooldownMs: SIGNAL_COOL });
+const visitors = visitorsLib.makeVisitors({ file: path.join(DATA_DIR, 'visitors.json'), secret: sigSecret });
+process.on('SIGTERM', () => { try { visitors.save(); } catch (e) { /* exiting */ } process.exit(0); });
+function listeningNow() { const now = Date.now(); let n = 0; for (const t of listeners.values()) if (now - t <= 45000) n++; return n; }
+async function adminVisitors(req, res) {
+  if (!guardAdmin(req, res)) return;
+  send(res, 200, Object.assign({ ok: true, now: listeningNow() }, visitors.stats()));
+}
 const relaysFile = (c) => path.join(DATA_DIR, 'relays-' + c.cluster + '.json');
 function loadRelays(c) { try { const d = JSON.parse(fs.readFileSync(relaysFile(c), 'utf8')); return { list: d.list || [], muted: d.muted || {}, last: d.last || {} }; } catch (e) { return { list: [], muted: {}, last: {} }; } }
 function saveRelays(c, d) { fs.writeFileSync(relaysFile(c), JSON.stringify(d)); }
@@ -1061,6 +1070,7 @@ const ROUTES = {
   'POST /api/admin/recording': adminRec,
   'POST /api/admin/prelaunch': adminPre,
   'POST /api/admin/teaser': adminTeaser,
+  'POST /api/admin/visitors': adminVisitors,
   'POST /api/admin/xposts': adminXposts,
   'POST /api/admin/relays': adminRelays,
   'POST /api/admin/campaign': adminCamp,
