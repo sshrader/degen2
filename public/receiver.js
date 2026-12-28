@@ -181,14 +181,14 @@
       g.scale.y = p.s * Math.max(0.02, m.grow);
       return m;
     }
-    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; if (a.unlit) return powered ? 'founder: carrier back' : lite ? 'unlit' : 'founder: unlit'; return a.founder ? (lite ? sym : 'founder ' + sym) : sym || a.id; }
+    function tagText(m, lit) { var a = m.a, sym = a.symbol ? '$' + a.symbol : ''; if (a.unlit) return '$' + (a.pending || 'NIGHTJAR') + (powered ? ': carrier back' : ': unlit'); return a.founder ? (lite ? sym : 'founder ' + sym) : sym || a.id; }
     function growF(m) { return Math.max(0.02, m.grow < 1 ? 1 - Math.pow(1 - m.grow, 3) : 1); }
     function topOf(m) { return new T.Vector3(m.x * MS, m.h * 1.16 * m.s * MS * growF(m), m.z); }
     function syncArray(d) {
       if (!d) { masts.forEach(dropMast); masts = []; S.gain = 0; S.antennas = 0; arrayReady = true; return; }
       // No founder yet: the founder's mast stands dark on the horizon, waiting.
       var wasUnlit = masts.some(function (x) { return x.a.unlit; });
-      var want = d.founder ? [Object.assign({ founder: true }, d.founder)].concat(d.antennas.slice(0, MAX_MASTS)) : [{ founder: true, unlit: true, mint: '__unlit', symbol: '' }];
+      var want = d.founder ? [Object.assign({ founder: true }, d.founder)].concat(d.antennas.slice(0, MAX_MASTS)) : [{ founder: true, unlit: true, mint: '__unlit', symbol: '', pending: d.pending || 'NIGHTJAR' }];
       var keep = {}; want.forEach(function (a) { keep[a.mint] = a.founder ? 'f' : 'a'; });
       masts = masts.filter(function (m) { if (keep[m.key] === (m.a.founder ? 'f' : 'a')) return true; dropMast(m); return false; });
       var fresh = [];
