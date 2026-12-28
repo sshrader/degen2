@@ -105,6 +105,18 @@
   function toggle() { if (on) disable(); else enable(); return on; }
   var snd = $('snd'); if (snd) snd.addEventListener('click', toggle);
   setBtn();
+  // Remember sound on: a visitor who left it on gets it back at their first click, tap or key press anywhere
+  // (browsers only let sound start from one). Their click on the sound button itself is left to the button.
+  if (store.get('sound', null) === true && F.sound !== false) {
+    if (snd) { snd.textContent = 'tap for sound'; snd.classList.add('resume'); }
+    var resume = function (e) {
+      ['pointerdown', 'keydown', 'touchstart'].forEach(function (k) { document.removeEventListener(k, resume, true); });
+      if (snd) snd.classList.remove('resume');
+      if (e && e.target && snd && (e.target === snd || snd.contains(e.target))) { setBtn(); return; }
+      if (!on) enable();
+    };
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (k) { document.addEventListener(k, resume, true); });
+  }
   // Be polite in the background: silence when the tab is hidden, back on when it returns.
   document.addEventListener('visibilitychange', function () { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on || reading) ctx.resume(); });
 
